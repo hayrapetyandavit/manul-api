@@ -18,6 +18,7 @@ describe('BookingsService', () => {
       create: jest.Mock;
       update: jest.Mock;
     };
+    $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   };
   let outbox: { add: jest.Mock; notify: jest.Mock };
@@ -42,6 +43,7 @@ describe('BookingsService', () => {
         create: jest.fn(),
         update: jest.fn(),
       },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
     };
     outbox = { add: jest.fn().mockResolvedValue({}), notify: jest.fn() };
@@ -107,6 +109,9 @@ describe('BookingsService', () => {
     expect(
       availability.assertAvailable.mock.invocationCallOrder[0],
     ).toBeLessThan(prisma.booking.findFirst.mock.invocationCallOrder[0]);
+    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.booking.findFirst.mock.invocationCallOrder[0],
+    );
 
     prisma.booking.findFirst.mockResolvedValue({ id: 99 });
     await expect(service.create(1, createDto)).rejects.toBeInstanceOf(

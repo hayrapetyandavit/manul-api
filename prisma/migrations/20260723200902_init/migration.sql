@@ -255,6 +255,9 @@ ALTER TABLE "bookings"
 
 -- @nestjs/outbox: PostgresOutboxStore's schema "nest_outbox", version 1.
 -- Not modelled in schema.prisma; the library tracks its own version in "nest_outbox".migrations.
+-- -- migrate reset drops only "public", so drop a leftover schema before creating it again.
+
+-- DROP SCHEMA IF EXISTS "nest_outbox" CASCADE;
 
 CREATE SCHEMA IF NOT EXISTS "nest_outbox";
 

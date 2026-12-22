@@ -56,7 +56,11 @@ describe('SittersService', () => {
         isActive: true,
         sitterProfile: { isNot: null },
       },
-      include: {
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        picture: true,
         sitterProfile: { include: { sitterServices: true } },
       },
     });

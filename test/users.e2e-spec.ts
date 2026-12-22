@@ -53,8 +53,9 @@ describe('Users (e2e)', () => {
       .expect(400);
   });
 
-  it('soft-deletes the current user', async () => {
+  it('soft-deletes the current user and rejects their token', async () => {
     const user = await createUser(prisma);
+    const viewer = await createUser(prisma);
     const auth = bearer(user);
 
     await request(app.getHttpServer())
@@ -62,16 +63,11 @@ describe('Users (e2e)', () => {
       .set(auth)
       .expect(200);
 
-    const me = await request(app.getHttpServer())
-      .get('/users/me')
-      .set(auth)
-      .expect(200);
-
-    expect(me.body).toEqual({});
+    await request(app.getHttpServer()).get('/users/me').set(auth).expect(401);
 
     await request(app.getHttpServer())
       .get(`/users/${user.id}`)
-      .set(auth)
+      .set(bearer(viewer))
       .expect(404);
   });
 

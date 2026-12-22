@@ -67,6 +67,8 @@ describe('Sitters (e2e)', () => {
     expect(ids).toContain(sitter.id);
     expect(ids).not.toContain(caller.id);
     expect(ids).not.toContain(ownerOnly.id);
+    expect(list.body[0]).not.toHaveProperty('email');
+    expect(list.body[0]).not.toHaveProperty('googleId');
 
     const profile = await request(app.getHttpServer())
       .get('/sitters/profile')

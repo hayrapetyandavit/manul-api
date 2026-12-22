@@ -39,6 +39,28 @@ pnpm docker:up
 pnpm test:e2e
 ```
 
+## Deploying to Railway
+
+Railway builds the `Dockerfile` at the repository root. On start, `docker-entrypoint.sh` applies pending migrations and then runs the API.
+
+1. Add a PostgreSQL service, then a service from this repository.
+2. Generate a domain for the API under **Settings → Networking**.
+3. Set these variables on the API service. Railway sets `PORT` itself.
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+| `JWT_SECRET` | A long random string, for example from `openssl rand -hex 32` |
+| `JWT_EXPIRES_IN` | Optional login lifetime, default `7d` |
+| `CLIENT_ID`, `CLIENT_SECRET` | Google OAuth client |
+| `REDIRECT_URI` | `https://<api-domain>/auth/google/redirect`, also added to the Google OAuth client |
+| `FRONTEND_URL` | Frontend URL |
+| `ALLOWED_ORIGINS` | Frontend origins, comma-separated, without a trailing slash |
+
+4. Set the healthcheck path to `/` and the draining time to 10 seconds.
+5. Leave the build and start commands empty. A custom start command replaces the entrypoint, so migrations would not run.
+6. Turn on backups in the PostgreSQL service.
+
 ## API Overview
 
 All routes except `/auth/*` require a `Bearer <JWT>` token.

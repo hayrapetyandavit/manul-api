@@ -10,6 +10,6 @@ export class OutboxCron {
     name: 'outbox_inbox_prune',
   })
   prune() {
-    void this.inbox.prune('30d');
+    return this.inbox.prune('30d');
   }
 }

@@ -19,7 +19,7 @@ export class AuthService {
 
     const picture = profile.photos?.[0]?.value;
 
-    return this.prisma.user.upsert({
+    const user = await this.prisma.user.upsert({
       where: { googleId: profile.id },
       update: { picture },
       create: {
@@ -29,6 +29,19 @@ export class AuthService {
         lastName: profile.name?.familyName,
         picture,
       },
+    });
+
+    if (!user.isActive || user.deletedAt) {
+      throw new UnauthorizedException('Account is not active');
+    }
+
+    return user;
+  }
+
+  async findActiveUser(id: number): Promise<JwtUser | null> {
+    return this.prisma.user.findUnique({
+      where: { id, isActive: true, deletedAt: null },
+      select: { id: true, email: true },
     });
   }
 

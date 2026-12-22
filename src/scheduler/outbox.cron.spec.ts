@@ -16,6 +16,14 @@ describe('OutboxCron', () => {
     expect(inbox.prune).toHaveBeenCalledWith('30d');
   });
 
+  it('passes a failed prune to the scheduler', async () => {
+    inbox.prune.mockRejectedValue(new Error('db down'));
+
+    await expect(
+      new OutboxCron(inbox as unknown as OutboxInbox).prune(),
+    ).rejects.toThrow('db down');
+  });
+
   it('registers a cron job that stops when the app closes', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [ScheduleModule.forRoot()],

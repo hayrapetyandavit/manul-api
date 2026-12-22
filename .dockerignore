@@ -1,0 +1,12 @@
+node_modules
+dist
+generated
+coverage
+.env*
+tasks.md
+*.log
+.git
+.github
+.husky
+.vscode
+test

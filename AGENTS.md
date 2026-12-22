@@ -51,6 +51,8 @@ src/
 generated/prisma/               # Generated client (gitignored). Do not edit.
 test/                           # E2E Jest config, helpers, and tests
 docker-compose.dev.yml          # Local Postgres
+Dockerfile                      # Production image (used by Railway)
+docker-entrypoint.sh            # Applies migrations, then starts the API
 ```
 
 ## Core repo rules
@@ -138,15 +140,11 @@ Owner notes change only while `PENDING`. Sitter notes change only while `PENDING
 - Apply `@UseGuards(JwtAuthGuard)` at the controller class when every route is protected.
 - Inject the caller with `@CurrentUser() user: JwtUser`.
 - Scope owner and sitter queries by the authenticated user. Do not trust an owner id, sitter user id, or profile id from the body when it can be taken from `JwtUser`.
-- `JwtUser` is `{ id: number; email: string }`, built from JWT `sub` and `email` in `JwtStrategy.validate`.
+- `JwtUser` is `{ id: number; email: string }`, loaded by JWT `sub` in `JwtStrategy.validate`. Deleted or inactive users get 401.
 - Import shared validators from `src/common/validators/`.
 - Follow existing dependency injection. `PrismaModule` is global; feature modules do not need to import it.
 
-**Do not copy these mismatches into new code:**
-
-- `JWT_SECRET` and the JWT module currently fall back to `'default'`, and token expiry is not configured. Do not add new secret fallbacks.
-
-Leave that behavior alone unless the task is to change it.
+`JWT_SECRET` is required: the app does not start without it. Do not add secret fallbacks. Tokens expire after `JWT_EXPIRES_IN` (default `7d`).
 
 Sitter booking lookups go through `sitterProfile.userId`, not `sitterProfileId`. `GET /users/:id` loads an active user by numeric id via `UsersService.findById` and does not return email or pets.
 
@@ -158,7 +156,7 @@ Public routes are `GET /`, `GET /auth/google`, and `GET /auth/google/redirect`. 
 2. Google calls `GET /auth/google/redirect`.
 3. `GoogleStrategy` upserts the user by `googleId` through `AuthService.validateUser`.
 4. `AuthService.generateJwtToken` signs `{ sub, email }` and the controller redirects to `FRONTEND_URL/auth/callback?token=<jwt>`.
-5. `JwtStrategy` maps that payload to `JwtUser`.
+5. `JwtStrategy` loads the active user for that payload as `JwtUser` on every request.
 
 `PassportModule` is registered with `session: false`. Do not build new flows on `SessionSerializer` or `req.login`.
 
@@ -269,10 +267,12 @@ Read values through `ConfigService` where the surrounding code already does. `Pr
 | `PORT` | HTTP port (`src/config/app.config.ts`, default 3000) |
 | `ALLOWED_ORIGINS` | CORS origin list, comma-separated |
 | `FRONTEND_URL` | OAuth success redirect (default `http://localhost:5173`) |
-| `JWT_SECRET` | JWT sign and verify |
+| `JWT_SECRET` | JWT sign and verify (required) |
+| `JWT_EXPIRES_IN` | JWT lifetime with a unit, such as `12h` or `7d` (default `7d`) |
+| `RUN_MIGRATIONS` | Set to `false` to skip `prisma migrate deploy` in `docker-entrypoint.sh` |
 | `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` | Google OAuth |
 
-`.env.example` is not a complete list. Confirm a variable against the code before documenting or requiring it.
+Confirm a variable against the code before documenting or requiring it.
 
 ## Dependency versions
 

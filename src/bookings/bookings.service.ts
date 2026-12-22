@@ -85,25 +85,29 @@ export class BookingsService {
       );
     }
 
-    if (sitterProfileId) {
-      const overlap = await this.prisma.booking.findFirst({
-        where: {
-          sitterProfileId,
-          status: { in: blockingBookingStatuses },
-          startTime: { lt: end },
-          endTime: { gt: start },
-        },
-        select: { id: true },
-      });
-
-      if (overlap) {
-        throw new ConflictException(
-          'Sitter already has a booking in that time range',
-        );
-      }
-    }
-
     const booking = await this.prisma.$transaction(async (tx) => {
+      if (sitterProfileId) {
+        // Requests for the same sitter wait here, so each one sees the bookings
+        // committed before it. Prisma Client has no row lock of its own.
+        await tx.$queryRaw`SELECT "id" FROM "sitter_profiles" WHERE "id" = ${sitterProfileId} FOR UPDATE`;
+
+        const overlap = await tx.booking.findFirst({
+          where: {
+            sitterProfileId,
+            status: { in: blockingBookingStatuses },
+            startTime: { lt: end },
+            endTime: { gt: start },
+          },
+          select: { id: true },
+        });
+
+        if (overlap) {
+          throw new ConflictException(
+            'Sitter already has a booking in that time range',
+          );
+        }
+      }
+
       const created = await tx.booking.create({
         data: {
           ownerId,

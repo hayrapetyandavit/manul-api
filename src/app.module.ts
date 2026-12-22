@@ -52,7 +52,11 @@ import { PrismaService } from './prisma/prisma.service';
       provide: PostgresOutboxStore,
       inject: [PrismaService, OutboxStorage],
       useFactory: (prisma: PrismaService, storage: OutboxStorage) =>
-        new PostgresOutboxStore({ executor: fromPrisma(prisma) }, storage),
+        // Tables are created in prisma/migrations. The store only checks them.
+        new PostgresOutboxStore(
+          { executor: fromPrisma(prisma), migrate: false },
+          storage,
+        ),
     },
   ],
 })

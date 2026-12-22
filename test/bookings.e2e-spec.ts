@@ -80,6 +80,24 @@ describe('Bookings (e2e)', () => {
     expect(Number(aimed.body.price)).toBe(25);
   });
 
+  it('accepts one of several simultaneous requests for the same slot', async () => {
+    const { owner, pet, profile, service } = await bookingScene();
+    const body = bookingBody(pet.id, profile.id, service.id);
+
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        request(app.getHttpServer())
+          .post('/bookings')
+          .set(bearer(owner))
+          .send(body),
+      ),
+    );
+
+    const statuses = responses.map((response) => response.status).sort();
+    expect(statuses).toEqual([201, ...Array(7).fill(409)]);
+    expect(await prisma.booking.count()).toBe(1);
+  });
+
   it('publishes booking.created after the booking commits', async () => {
     const { owner, pet } = await bookingScene();
 
