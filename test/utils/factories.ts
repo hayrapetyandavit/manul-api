@@ -4,7 +4,7 @@ import {
   PetGeneralHealth,
   PetTemperament,
   PetType,
-  ServiceType,
+  UserRole,
 } from 'generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 
@@ -29,14 +29,17 @@ export const petBody = {
 };
 
 export const serviceBody = {
-  type: ServiceType.WALKING,
+  type: 'WALKING',
   petTypes: [PetType.DOG],
   price: 25,
   durationMin: 30,
   description: 'Neighborhood walks',
 };
 
-export async function createUser(prisma: PrismaService) {
+export async function createUser(
+  prisma: PrismaService,
+  role: UserRole = UserRole.USER,
+) {
   const id = nextId();
 
   return prisma.user.create({
@@ -45,6 +48,7 @@ export async function createUser(prisma: PrismaService) {
       googleId: `google-${id}`,
       firstName: 'Test',
       lastName: 'User',
+      role,
     },
   });
 }
@@ -74,7 +78,7 @@ export async function createPet(
 export async function createSitter(
   prisma: PrismaService,
   userId: number,
-  type: ServiceType = ServiceType.WALKING,
+  type = 'WALKING',
   petTypes: PetType[] = [PetType.DOG],
 ) {
   const profile = await prisma.sitterProfile.create({

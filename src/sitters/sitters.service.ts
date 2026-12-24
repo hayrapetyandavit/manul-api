@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { ServiceType, SitterService } from 'generated/prisma/client';
 import { AvailabilityService } from 'src/availability/availability.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ReviewsService } from 'src/reviews/reviews.service';
+import {
+  ownSitterServices,
+  publicSitterServices,
+} from 'src/service-types/sitter-services.include';
 import { CreateSitterProfileDto } from './dto/create-sitter-profile.dto';
 import { SearchSittersDto } from './dto/search-sitters.dto';
 import { UpdateSitterProfileDto } from './dto/update-sitter-profile.dto';
@@ -35,7 +38,7 @@ export class SittersService {
         firstName: true,
         lastName: true,
         picture: true,
-        sitterProfile: { include: { sitterServices: true } },
+        sitterProfile: { include: { sitterServices: publicSitterServices } },
       },
     });
 
@@ -62,7 +65,7 @@ export class SittersService {
   async findProfile(userId: number) {
     return this.prisma.sitterProfile.findUniqueOrThrow({
       where: { userId },
-      include: { sitterServices: true },
+      include: { sitterServices: ownSitterServices },
     });
   }
 
@@ -75,7 +78,7 @@ export class SittersService {
         timezone: dto.timezone,
         city: dto.city,
       },
-      include: { sitterServices: true },
+      include: { sitterServices: ownSitterServices },
     });
   }
 
@@ -83,7 +86,7 @@ export class SittersService {
     return this.prisma.sitterProfile.update({
       where: { userId },
       data: dto,
-      include: { sitterServices: true },
+      include: { sitterServices: ownSitterServices },
     });
   }
 
@@ -95,7 +98,10 @@ export class SittersService {
 
   private async keepAvailable<
     T extends {
-      sitterProfile: { id: number; sitterServices: SitterService[] } | null;
+      sitterProfile: {
+        id: number;
+        sitterServices: { serviceType: { overnight: boolean } }[];
+      } | null;
     },
   >(sitters: T[], startTime: Date, endTime: Date) {
     const free = await this.availability.findFreeProfiles(
@@ -110,7 +116,7 @@ export class SittersService {
       const profile = sitter.sitterProfile;
       if (!profile) return [];
       const sitterServices = profile.sitterServices.filter((service) =>
-        service.type === ServiceType.OVERNIGHT
+        service.serviceType.overnight
           ? free.overnight.has(profile.id)
           : free.daytime.has(profile.id),
       );

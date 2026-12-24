@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from 'generated/prisma/client';
-import { DateOverrideType, ServiceType } from 'generated/prisma/enums';
+import { DateOverrideType } from 'generated/prisma/enums';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
   AvailabilityService,
@@ -461,7 +461,7 @@ describe('AvailabilityService', () => {
     type Range = { start: string; end: string };
 
     function arrange({
-      type = ServiceType.WALKING as ServiceType,
+      overnight = false,
       timezone = TBILISI,
       weekly = [] as WeeklyHoursWindowDto[],
       blocks = [] as Range[],
@@ -469,7 +469,7 @@ describe('AvailabilityService', () => {
       bookings = [] as Range[],
     } = {}) {
       prisma.sitterService.findFirstOrThrow.mockResolvedValue({
-        type,
+        serviceType: { overnight },
         sitterProfile: { timezone },
       });
       prisma.weeklyAvailability.findMany.mockResolvedValue(weekly);
@@ -511,6 +511,7 @@ describe('AvailabilityService', () => {
           where: {
             id: serviceId,
             sitterProfileId: profileId,
+            serviceType: { isActive: true },
             sitterProfile: { user: { isActive: true, deletedAt: null } },
           },
         }),
@@ -606,7 +607,7 @@ describe('AvailabilityService', () => {
     });
 
     it('does not load weekly hours for an overnight service', async () => {
-      arrange({ type: ServiceType.OVERNIGHT });
+      arrange({ overnight: true });
 
       await expect(
         service.getSitterAvailability(
@@ -646,7 +647,7 @@ describe('AvailabilityService', () => {
       arrange({ weeklyAvailability: [slot(1, 540, 1020)] });
 
       await expect(
-        service.assertAvailable(profileId, ServiceType.WALKING, start, end),
+        service.assertAvailable(profileId, false, start, end),
       ).resolves.toBeUndefined();
       expect(prisma.sitterProfile.findFirstOrThrow).toHaveBeenCalledWith({
         where: {
@@ -671,7 +672,7 @@ describe('AvailabilityService', () => {
       arrange({});
 
       await expect(
-        service.assertAvailable(profileId, ServiceType.WALKING, start, end),
+        service.assertAvailable(profileId, false, start, end),
       ).resolves.toBeUndefined();
     });
 
@@ -679,7 +680,7 @@ describe('AvailabilityService', () => {
       arrange({ weeklyAvailability: [slot(1, 540, 600)] });
 
       await expect(
-        service.assertAvailable(profileId, ServiceType.WALKING, start, end),
+        service.assertAvailable(profileId, false, start, end),
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -695,7 +696,7 @@ describe('AvailabilityService', () => {
       });
 
       await expect(
-        service.assertAvailable(profileId, ServiceType.WALKING, start, end),
+        service.assertAvailable(profileId, false, start, end),
       ).rejects.toThrow('Sitter is not available in that time range');
     });
 
@@ -703,7 +704,7 @@ describe('AvailabilityService', () => {
       arrange({ weeklyAvailability: [slot(2, 0, 60)] });
 
       await expect(
-        service.assertAvailable(profileId, ServiceType.OVERNIGHT, start, end),
+        service.assertAvailable(profileId, true, start, end),
       ).resolves.toBeUndefined();
 
       arrange({
@@ -717,7 +718,7 @@ describe('AvailabilityService', () => {
         ],
       });
       await expect(
-        service.assertAvailable(profileId, ServiceType.OVERNIGHT, start, end),
+        service.assertAvailable(profileId, true, start, end),
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -725,7 +726,7 @@ describe('AvailabilityService', () => {
       prisma.sitterProfile.findFirstOrThrow.mockRejectedValue(missingRecord());
 
       await expect(
-        service.assertAvailable(profileId, ServiceType.WALKING, start, end),
+        service.assertAvailable(profileId, false, start, end),
       ).rejects.toMatchObject({ code: 'P2025' });
     });
   });

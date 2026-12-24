@@ -3,7 +3,7 @@ import {
   ConflictException,
   Injectable,
 } from '@nestjs/common';
-import { BookingStatus, ServiceType } from 'generated/prisma/client';
+import { BookingStatus } from 'generated/prisma/client';
 import { DateTime } from 'luxon';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { availableRanges, isCovered } from './availability-rules';
@@ -127,10 +127,11 @@ export class AvailabilityService {
       where: {
         id: query.sitterServiceId,
         sitterProfileId,
+        serviceType: { isActive: true },
         sitterProfile: { user: { isActive: true, deletedAt: null } },
       },
       select: {
-        type: true,
+        serviceType: { select: { overnight: true } },
         sitterProfile: { select: { timezone: true } },
       },
     });
@@ -141,7 +142,7 @@ export class AvailabilityService {
       return { timezone, intervals: [] };
     }
 
-    const overnight = service.type === ServiceType.OVERNIGHT;
+    const overnight = service.serviceType.overnight;
     const rangeStart = from.toJSDate();
     const rangeEnd = to.toJSDate();
     const [weekly, overrides, bookings] = await Promise.all([
@@ -190,7 +191,7 @@ export class AvailabilityService {
 
   async assertAvailable(
     sitterProfileId: number,
-    serviceType: ServiceType,
+    overnight: boolean,
     startTime: Date,
     endTime: Date,
   ) {
@@ -218,7 +219,7 @@ export class AvailabilityService {
     const available = availableRanges(
       {
         timezone: profile.timezone,
-        overnight: serviceType === ServiceType.OVERNIGHT,
+        overnight,
         weekly: profile.weeklyAvailability,
         overrides: profile.availabilityOverrides,
       },

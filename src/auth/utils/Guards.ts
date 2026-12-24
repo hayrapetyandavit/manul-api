@@ -1,5 +1,7 @@
-import { ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { UserRole } from 'generated/prisma/client';
+import { JwtUser } from '../types/jwt-payload.type';
 
 @Injectable()
 export class GoogleAuthGuard extends AuthGuard('google') {
@@ -13,3 +15,12 @@ export class GoogleAuthGuard extends AuthGuard('google') {
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {}
+
+/** Use after JwtAuthGuard, which loads the role from the database on every request. */
+@Injectable()
+export class AdminGuard implements CanActivate {
+  canActivate(context: ExecutionContext) {
+    const { user } = context.switchToHttp().getRequest<{ user?: JwtUser }>();
+    return user?.role === UserRole.ADMIN;
+  }
+}

@@ -70,9 +70,20 @@ All routes except `/auth/*` require a `Bearer <JWT>` token.
 | Auth | `GET /auth/google`, `GET /auth/google/redirect` |
 | Sitters | `GET /sitters` (optional `city`, `startTime` + `endTime`), `GET/POST/PATCH/DELETE /sitters/profile` |
 | Sitter Services | `POST/PATCH/DELETE /sitters/services` |
+| Service Types | `GET /service-types`; admins: `GET /service-types/all`, `POST /service-types`, `PATCH /service-types/:code` |
 | Bookings | `POST /bookings`, `GET /bookings`, `PATCH /bookings/:id` |
 | Pets | `GET/POST/PATCH/DELETE /pets` |
 | Reviews | `POST /reviews`, `GET /reviews/user/:userId` |
+
+## Administrators
+
+Administrators manage the sitter service types. No API route changes a role, so grant it in the database:
+
+```sql
+UPDATE "users" SET "role" = 'ADMIN' WHERE "email" = 'admin@example.com';
+```
+
+The role applies from the user's next request. Service types can be deactivated but not deleted. `AGENTS.md` describes how each change affects sitter services and bookings.
 
 ## Auth Flow
 

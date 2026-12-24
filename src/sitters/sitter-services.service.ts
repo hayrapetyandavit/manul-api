@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { ownSitterServices } from 'src/service-types/sitter-services.include';
 import { CreateSitterServiceDto } from './dto/create-sitter-service.dto';
 import { UpdateSitterServiceDto } from './dto/update-sitter-service.dto';
 
@@ -14,6 +15,7 @@ export class SitterServicesService {
           userId,
         },
       },
+      ...ownSitterServices,
     });
   }
 
@@ -25,6 +27,7 @@ export class SitterServicesService {
           userId,
         },
       },
+      ...ownSitterServices,
     });
   }
 
@@ -33,6 +36,7 @@ export class SitterServicesService {
       where: { userId },
       select: { id: true },
     });
+    await this.assertTypeCanBeOffered(dto.type);
 
     return this.prisma.sitterService.create({
       data: {
@@ -43,10 +47,22 @@ export class SitterServicesService {
         durationMin: dto.durationMin,
         description: dto.description,
       },
+      ...ownSitterServices,
     });
   }
 
   async update(id: number, userId: number, dto: UpdateSitterServiceDto) {
+    // A service may keep a deactivated type, but cannot be switched to one.
+    if (dto.type) {
+      const current = await this.prisma.sitterService.findFirstOrThrow({
+        where: { id, sitterProfile: { userId } },
+        select: { type: true },
+      });
+      if (dto.type !== current.type) {
+        await this.assertTypeCanBeOffered(dto.type);
+      }
+    }
+
     return this.prisma.sitterService.update({
       where: {
         id,
@@ -55,6 +71,7 @@ export class SitterServicesService {
         },
       },
       data: dto,
+      ...ownSitterServices,
     });
   }
 
@@ -67,5 +84,15 @@ export class SitterServicesService {
         },
       },
     });
+  }
+
+  private async assertTypeCanBeOffered(code: string) {
+    const type = await this.prisma.serviceType.findUnique({
+      where: { code, isActive: true },
+      select: { code: true },
+    });
+    if (!type) {
+      throw new BadRequestException('Service type is not available');
+    }
   }
 }

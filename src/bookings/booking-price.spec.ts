@@ -1,4 +1,4 @@
-import { Prisma, ServiceType } from 'generated/prisma/client';
+import { Prisma } from 'generated/prisma/client';
 import { bookingPrice, countNights } from './booking-price';
 
 describe('booking price', () => {
@@ -37,17 +37,17 @@ describe('booking price', () => {
 
   it('charges overnight stays per night', () => {
     const service = {
-      type: ServiceType.OVERNIGHT,
+      serviceType: { overnight: true },
       price: new Prisma.Decimal('45.10'),
     };
     expect(bookingPrice(service, start, end, 'UTC').toFixed(2)).toBe('135.30');
   });
 
-  it.each([ServiceType.WALKING, ServiceType.DAYCARE, ServiceType.HOME_VISIT])(
-    'charges %s once per booking',
-    (type) => {
-      const service = { type, price: new Prisma.Decimal(20) };
-      expect(bookingPrice(service, start, end, 'UTC').toNumber()).toBe(20);
-    },
-  );
+  it('charges other services once per booking', () => {
+    const service = {
+      serviceType: { overnight: false },
+      price: new Prisma.Decimal(20),
+    };
+    expect(bookingPrice(service, start, end, 'UTC').toNumber()).toBe(20);
+  });
 });

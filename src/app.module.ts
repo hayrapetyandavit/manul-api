@@ -11,6 +11,7 @@ import { PetsModule } from './pets/pets.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { SittersModule } from './sitters/sitters.module';
 import { AvailabilityModule } from './availability/availability.module';
+import { ServiceTypesModule } from './service-types/service-types.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { OutboxModule, OutboxStorage } from '@nestjs/outbox';
@@ -41,6 +42,7 @@ import { PrismaService } from './prisma/prisma.service';
     PetsModule,
     BookingsModule,
     SittersModule,
+    ServiceTypesModule,
     AvailabilityModule,
     ReviewsModule,
     SchedulerModule,

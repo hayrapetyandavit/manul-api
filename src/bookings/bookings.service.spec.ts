@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { BookingStatus, PetType, ServiceType } from 'generated/prisma/enums';
+import { BookingStatus, PetType } from 'generated/prisma/enums';
 import { Outbox } from '@nestjs/outbox';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { AvailabilityService } from 'src/availability/availability.service';
@@ -68,7 +68,7 @@ describe('BookingsService', () => {
     });
     prisma.sitterService.findFirstOrThrow.mockResolvedValue({
       price: 40,
-      type: ServiceType.WALKING,
+      serviceType: { overnight: false },
       petTypes: [PetType.DOG],
       sitterProfile: { timezone: 'UTC' },
     });
@@ -82,12 +82,16 @@ describe('BookingsService', () => {
         id: 30,
         sitterProfileId: 20,
         petTypes: { has: PetType.DOG },
+        serviceType: { isActive: true },
         sitterProfile: {
           userId: { not: 1 },
           user: { isActive: true, deletedAt: null },
         },
       },
-      include: { sitterProfile: { select: { timezone: true } } },
+      include: {
+        serviceType: { select: { overnight: true } },
+        sitterProfile: { select: { timezone: true } },
+      },
     });
     expect(prisma.booking.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -101,7 +105,7 @@ describe('BookingsService', () => {
     expect(outbox.notify).toHaveBeenCalledTimes(1);
     expect(availability.assertAvailable).toHaveBeenCalledWith(
       20,
-      ServiceType.WALKING,
+      false,
       new Date(createDto.startTime),
       new Date(createDto.endTime),
     );
@@ -170,7 +174,7 @@ describe('BookingsService', () => {
     });
     prisma.sitterService.findFirstOrThrow.mockResolvedValue({
       price: 40,
-      type: ServiceType.WALKING,
+      serviceType: { overnight: false },
       petTypes: [PetType.DOG],
       sitterProfile: { timezone: 'UTC' },
     });

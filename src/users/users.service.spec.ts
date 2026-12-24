@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from 'src/prisma/prisma.service';
+import {
+  ownSitterServices,
+  publicSitterServices,
+} from 'src/service-types/sitter-services.include';
 import { UsersService } from './users.service';
 
 describe('UsersService', () => {
@@ -37,7 +41,7 @@ describe('UsersService', () => {
       where: { email: 'a@b.c', deletedAt: null },
       include: {
         pets: true,
-        sitterProfile: { include: { sitterServices: true } },
+        sitterProfile: { include: { sitterServices: ownSitterServices } },
       },
     });
   });
@@ -56,6 +60,9 @@ describe('UsersService', () => {
     expect(prisma.user.findUniqueOrThrow).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 4, deletedAt: null, isActive: true },
+        select: expect.objectContaining({
+          sitterProfile: { include: { sitterServices: publicSitterServices } },
+        }),
       }),
     );
     expect(prisma.user.findUnique).not.toHaveBeenCalled();

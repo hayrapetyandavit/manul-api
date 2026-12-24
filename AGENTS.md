@@ -39,6 +39,7 @@ src/
   users/                        # Current-user profile
   pets/                         # Owner pets
   sitters/                      # Sitter profiles and services
+  service-types/                # Admin-managed service types
   availability/                 # Weekly hours, overrides, and the availability check
   bookings/                     # Booking create/list/update and status transitions
   reviews/                      # Reviews for completed bookings
@@ -97,14 +98,25 @@ docker-entrypoint.sh            # Applies migrations, then starts the API
 
 - A user has at most one `SitterProfile` (`userId` is unique).
 - A sitter profile has at most one `SitterService` per `ServiceType` (`@@unique([sitterProfileId, type])`).
+- `ServiceType` is a table, not an enum. `SitterService.type` is a foreign key to `ServiceType.code`. Do not branch on a code; use `ServiceType.overnight`.
+- Service types are deactivated (`isActive: false`), never deleted. `code` and `overnight` are fixed at creation. See "Changing service types" below.
 - A booking may be an open request (`sitterProfileId` and `sitterServiceId` both null) or a request aimed at one sitter. Those two ids are supplied together or not at all.
 - A sitter may have any number of weekly-hours windows per weekday. `weekday` is Luxon `1` (Monday) through `7` (Sunday). Windows on the same day must not overlap; touching ends are allowed.
 - A sitter with no weekly-hours rows is unrestricted except for `BLOCK` overrides and `PENDING` or `ACCEPTED` bookings. The first weekly-hours row turns enforcement on, and a weekday with no row is then closed.
-- `BLOCK` overrides always win over weekly hours and `OPEN` overrides. `OVERNIGHT` services ignore weekly hours and `OPEN` overrides.
+- `BLOCK` overrides always win over weekly hours and `OPEN` overrides. Overnight service types (`ServiceType.overnight`) ignore weekly hours and `OPEN` overrides.
 - Free time is calculated when it is read. It is not stored. Targeted booking create checks it through `AvailabilityService.assertAvailable` before the overlap check.
-- `OVERNIGHT` bookings cost the service price per night, counted as midnights in the sitter's timezone (at least one). Other services cost the service price once. The rule lives in `src/bookings/booking-price.ts`; the portal previews the same total.
+- Bookings of an overnight type cost the service price per night, counted as midnights in the sitter's timezone (at least one). Other services cost the service price once. The rule lives in `src/bookings/booking-price.ts`; the portal previews the same total.
 - `Booking.price` and `Pet.weightKg` are `Decimal`. Do not assume they serialize as plain numbers.
 - `User` deletion is a soft delete: `UsersService.remove` sets `isActive: false` and `deletedAt`. List queries that mean "active users" filter `deletedAt: null`.
+
+**Changing service types:**
+
+| Change | Sitter services | Bookings |
+|---|---|---|
+| Rename, description, order | Show the new value at once | Show the new name; price, times, and status do not change |
+| Deactivate | Kept, but hidden from search and public profiles. The sitter still sees them and can edit or delete them. Nobody can add the type or switch to it | Existing bookings are kept and can still be accepted, completed, cancelled, and reviewed. New bookings get 404 |
+| Reactivate | Visible and bookable again, with the same price and settings | No change |
+| Change `code` or `overnight` | Not allowed. Create a new type and deactivate the old one | Not allowed |
 
 ### 2. Error handling
 
@@ -141,7 +153,8 @@ Owner notes change only while `PENDING`. Sitter notes change only while `PENDING
 - Apply `@UseGuards(JwtAuthGuard)` at the controller class when every route is protected.
 - Inject the caller with `@CurrentUser() user: JwtUser`.
 - Scope owner and sitter queries by the authenticated user. Do not trust an owner id, sitter user id, or profile id from the body when it can be taken from `JwtUser`.
-- `JwtUser` is `{ id: number; email: string }`, loaded by JWT `sub` in `JwtStrategy.validate`. Deleted or inactive users get 401.
+- Admin routes add `@UseGuards(AdminGuard)` after `JwtAuthGuard`. It checks `User.role`, which is read from the database on every request. No route changes a role.
+- `JwtUser` is `{ id: number; email: string; role: UserRole }`, loaded by JWT `sub` in `JwtStrategy.validate`. Deleted or inactive users get 401.
 - Import shared validators from `src/common/validators/`.
 - Follow existing dependency injection. `PrismaModule` is global; feature modules do not need to import it.
 
@@ -216,6 +229,8 @@ Routes below are the current controllers. Re-read the controller before adding o
 | Pets | `POST /pets`, `GET /pets/:id`, `PATCH /pets/:id`, `DELETE /pets/:id` | JWT |
 | Sitters | `GET /sitters` (optional `city`, `startTime` + `endTime`), `GET/POST/PATCH/DELETE /sitters/profile` | JWT |
 | Sitter services | `GET/POST /sitters/services`, `GET/PATCH/DELETE /sitters/services/:id` | JWT |
+| Service types | `GET /service-types` (active only) | JWT |
+| Service types | `GET /service-types/all`, `POST /service-types`, `PATCH /service-types/:code` | JWT, admin |
 | Sitter availability | `GET/PUT /sitters/availability/weekly-hours`, `GET/POST /sitters/availability/overrides`, `DELETE /sitters/availability/overrides/:id`, `GET /sitters/:sitterProfileId/availability` | JWT |
 | Bookings | `POST /bookings`, `GET /bookings`, `PATCH /bookings/:id` | JWT |
 | Reviews | `POST /reviews`, `GET /reviews/user/:userId` | JWT |
@@ -225,7 +240,7 @@ Routes below are the current controllers. Re-read the controller before adding o
 | Enum | Values |
 |---|---|
 | `BookingStatus` | `PENDING`, `ACCEPTED`, `DECLINED`, `CANCELLED`, `COMPLETED` |
-| `ServiceType` | `WALKING`, `DAYCARE`, `HOME_VISIT`, `OVERNIGHT` |
+| `UserRole` | `USER`, `ADMIN` |
 | `PetType` | `DOG`, `CAT`, `BIRD`, `OTHER` |
 | `PetCoat` | `SHORT`, `MEDIUM`, `LONG` |
 | `PetGeneralHealth` | `HEALTHY`, `NORMAL`, `NEEDS_ADDITIONAL_CARE` |

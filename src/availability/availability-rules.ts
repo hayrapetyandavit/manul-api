@@ -20,7 +20,7 @@ export type ScheduleOverride = TimeRange & {
 
 export type AvailabilitySchedule = {
   timezone: string;
-  /** OVERNIGHT ignores weekly hours and OPEN overrides. */
+  /** Overnight types ignore weekly hours and OPEN overrides. */
   overnight: boolean;
   weekly: WeeklyWindow[];
   overrides: ScheduleOverride[];
@@ -32,7 +32,7 @@ export type AvailabilitySchedule = {
  *
  * No weekly rows means the whole range is open. The first row turns enforcement
  * on, and a weekday with no row is closed. OPEN adds time only in that case.
- * BLOCK always removes time. OVERNIGHT stays open except for BLOCK and busy.
+ * BLOCK always removes time. Overnight stays open except for BLOCK and busy.
  */
 export function availableRanges(
   schedule: AvailabilitySchedule,
