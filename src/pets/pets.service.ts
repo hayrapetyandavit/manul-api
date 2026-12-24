@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from 'generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
 import { UpdatePetDto } from './dto/update-pet.dto';
@@ -37,6 +42,17 @@ export class PetsService {
   }
 
   async remove(id: number, ownerId: number) {
-    return this.prisma.pet.delete({ where: { id, ownerId } });
+    try {
+      return await this.prisma.pet.delete({ where: { id, ownerId } });
+    } catch (error) {
+      // Bookings keep a required reference to their pet.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        throw new ConflictException('A pet with bookings cannot be deleted');
+      }
+      throw error;
+    }
   }
 }
