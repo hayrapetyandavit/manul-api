@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from 'generated/prisma/client';
 import { PetType } from 'generated/prisma/enums';
@@ -115,6 +115,19 @@ describe('PetsService', () => {
     expect(prisma.pet.delete).toHaveBeenCalledWith({
       where: { id: 3, ownerId },
     });
+  });
+
+  it('explains that a pet with bookings cannot be deleted', async () => {
+    prisma.pet.delete.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Foreign key constraint', {
+        code: 'P2003',
+        clientVersion: 'test',
+      }),
+    );
+
+    await expect(service.remove(3, ownerId)).rejects.toThrow(
+      new ConflictException('A pet with bookings cannot be deleted'),
+    );
   });
 
   it("user A cannot delete user B's pet", async () => {

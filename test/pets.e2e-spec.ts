@@ -3,7 +3,7 @@ import request from 'supertest';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { bearer } from './utils/auth';
 import { createTestApp } from './utils/create-test-app';
-import { createUser, petBody } from './utils/factories';
+import { createPet, createUser, petBody } from './utils/factories';
 import { expectMessage } from './utils/messages';
 import { resetDb } from './utils/reset-db';
 
@@ -62,6 +62,31 @@ describe('Pets (e2e)', () => {
       .get(`/pets/${created.body.id}`)
       .set(auth)
       .expect(404);
+  });
+
+  it('keeps a pet that has bookings', async () => {
+    const owner = await createUser(prisma);
+    const pet = await createPet(prisma, owner.id);
+    await prisma.booking.create({
+      data: {
+        ownerId: owner.id,
+        petId: pet.id,
+        startTime: new Date('2030-01-01T10:00:00.000Z'),
+        endTime: new Date('2030-01-01T11:00:00.000Z'),
+      },
+    });
+
+    const response = await request(app.getHttpServer())
+      .delete(`/pets/${pet.id}`)
+      .set(bearer(owner))
+      .expect(409);
+
+    expectMessage(response.body, 'A pet with bookings cannot be deleted');
+
+    await request(app.getHttpServer())
+      .get(`/pets/${pet.id}`)
+      .set(bearer(owner))
+      .expect(200);
   });
 
   it('rejects unknown pet fields', async () => {
