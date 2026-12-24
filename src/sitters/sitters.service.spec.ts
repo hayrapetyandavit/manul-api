@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { Prisma } from 'generated/prisma/client';
+import { Prisma, ServiceType } from 'generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { AvailabilityService } from 'src/availability/availability.service';
+import { ReviewsService } from 'src/reviews/reviews.service';
 import { CreateSitterProfileDto } from './dto/create-sitter-profile.dto';
 import { SittersService } from './sitters.service';
 
@@ -15,6 +17,9 @@ describe('SittersService', () => {
       delete: jest.Mock;
     };
   };
+
+  let availability: { findFreeProfiles: jest.Mock };
+  let reviews: { summarizeForUsers: jest.Mock };
 
   const userId = 1;
   const otherUserId = 2;
@@ -37,8 +42,16 @@ describe('SittersService', () => {
       },
     };
 
+    availability = { findFreeProfiles: jest.fn() };
+    reviews = { summarizeForUsers: jest.fn().mockResolvedValue(new Map()) };
+
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SittersService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        SittersService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: AvailabilityService, useValue: availability },
+        { provide: ReviewsService, useValue: reviews },
+      ],
     }).compile();
 
     service = module.get(SittersService);
@@ -64,6 +77,49 @@ describe('SittersService', () => {
         sitterProfile: { include: { sitterServices: true } },
       },
     });
+  });
+
+  it('adds ratings and skips the availability lookup without visit times', async () => {
+    prisma.user.findMany.mockResolvedValue([{ id: 2 }, { id: 3 }]);
+    reviews.summarizeForUsers.mockResolvedValue(
+      new Map([[2, { averageRating: 4.5, reviewCount: 2 }]]),
+    );
+
+    await expect(service.findAll(userId, { city: 'tbi' })).resolves.toEqual([
+      { id: 2, averageRating: 4.5, reviewCount: 2 },
+      { id: 3, averageRating: null, reviewCount: 0 },
+    ]);
+    expect(reviews.summarizeForUsers).toHaveBeenCalledTimes(1);
+    expect(availability.findFreeProfiles).not.toHaveBeenCalled();
+    expect(prisma.user.findMany.mock.calls[0][0].where.sitterProfile).toEqual({
+      city: { contains: 'tbi', mode: 'insensitive' },
+    });
+  });
+
+  it('keeps only the services that can take the visit', async () => {
+    const walking = { id: 1, type: ServiceType.WALKING };
+    const overnight = { id: 2, type: ServiceType.OVERNIGHT };
+    const sitter = (id: number) => ({
+      id,
+      sitterProfile: { id: id * 10, sitterServices: [walking, overnight] },
+    });
+    prisma.user.findMany.mockResolvedValue([sitter(2), sitter(3), sitter(4)]);
+    availability.findFreeProfiles.mockResolvedValue({
+      daytime: new Set([20]),
+      overnight: new Set([20, 30]),
+    });
+
+    const found = await service.findAll(userId, {
+      startTime: '2026-10-01T10:00:00.000Z',
+      endTime: '2026-10-01T12:00:00.000Z',
+    });
+
+    expect(
+      found.map(({ id, sitterProfile }) => [id, sitterProfile?.sitterServices]),
+    ).toEqual([
+      [2, [walking, overnight]],
+      [3, [overnight]],
+    ]);
   });
 
   it('loads the caller’s profile and not another user’s', async () => {

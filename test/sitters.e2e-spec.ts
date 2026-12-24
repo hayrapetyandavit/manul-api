@@ -3,9 +3,15 @@ import request from 'supertest';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { bearer } from './utils/auth';
 import { createTestApp } from './utils/create-test-app';
-import { createUser, serviceBody } from './utils/factories';
+import {
+  createPet,
+  createSitter,
+  createUser,
+  serviceBody,
+} from './utils/factories';
 import { expectMessage } from './utils/messages';
 import { resetDb } from './utils/reset-db';
+import { futureRange } from './utils/time';
 
 describe('Sitters (e2e)', () => {
   let app: INestApplication;
@@ -152,5 +158,174 @@ describe('Sitters (e2e)', () => {
       .delete(`/sitters/services/${created.body.id}`)
       .set(bearer(sitter))
       .expect(200);
+  });
+
+  describe('search', () => {
+    async function search(
+      user: { id: number; email: string },
+      query: Record<string, string>,
+    ) {
+      const response = await request(app.getHttpServer())
+        .get('/sitters')
+        .query(query)
+        .set(bearer(user as Parameters<typeof bearer>[0]))
+        .expect(200);
+      return response.body as {
+        id: number;
+        averageRating: number | null;
+        reviewCount: number;
+        sitterProfile: { sitterServices: { type: string }[] };
+      }[];
+    }
+
+    it('matches part of the city in any letter case', async () => {
+      const caller = await createUser(prisma);
+      const near = await createUser(prisma);
+      const unset = await createUser(prisma);
+      await createSitter(prisma, unset.id);
+
+      await request(app.getHttpServer())
+        .post('/sitters/profile')
+        .set(bearer(near))
+        .send({ timezone: 'UTC', city: '  Tbilisi ' })
+        .expect(201)
+        .expect(({ body }) => expect(body.city).toBe('Tbilisi'));
+
+      expect((await search(caller, { city: 'tbil' })).map((s) => s.id)).toEqual(
+        [near.id],
+      );
+      expect(await search(caller, { city: 'Paris' })).toEqual([]);
+      expect(await search(caller, {})).toHaveLength(2);
+    });
+
+    it('leaves out sitters who are booked, blocked, or closed', async () => {
+      const caller = await createUser(prisma);
+      const pet = await createPet(prisma, caller.id);
+      const range = futureRange();
+      const times = {
+        startTime: new Date(range.startTime),
+        endTime: new Date(range.endTime),
+      };
+      const [free, booked, blocked, closed] = [
+        await createUser(prisma),
+        await createUser(prisma),
+        await createUser(prisma),
+        await createUser(prisma),
+      ];
+      await createSitter(prisma, free.id);
+      const bookedSitter = await createSitter(prisma, booked.id);
+      const blockedSitter = await createSitter(prisma, blocked.id);
+      const closedSitter = await createSitter(prisma, closed.id);
+
+      await prisma.booking.create({
+        data: {
+          ownerId: caller.id,
+          petId: pet.id,
+          sitterProfileId: bookedSitter.profile.id,
+          sitterServiceId: bookedSitter.service.id,
+          ...times,
+        },
+      });
+      await prisma.availabilityOverride.create({
+        data: {
+          sitterProfileId: blockedSitter.profile.id,
+          type: 'BLOCK',
+          ...times,
+        },
+      });
+      // Open only on another weekday, which closes walks but not overnight.
+      await prisma.weeklyAvailability.create({
+        data: {
+          sitterProfileId: closedSitter.profile.id,
+          weekday: ((times.startTime.getUTCDay() + 2) % 7) + 1,
+          startMinute: 0,
+          endMinute: 60,
+        },
+      });
+      await prisma.sitterService.create({
+        data: {
+          sitterProfileId: closedSitter.profile.id,
+          type: 'OVERNIGHT',
+          petTypes: ['DOG'],
+          price: 50,
+        },
+      });
+
+      const found = await search(caller, range);
+      expect(
+        Object.fromEntries(
+          found.map((sitter) => [
+            sitter.id,
+            sitter.sitterProfile.sitterServices.map((item) => item.type),
+          ]),
+        ),
+      ).toEqual({ [free.id]: ['WALKING'], [closed.id]: ['OVERNIGHT'] });
+    });
+
+    it('rejects half a visit time and visits over seven days', async () => {
+      const caller = await createUser(prisma);
+      const { startTime, endTime } = futureRange();
+
+      for (const query of [
+        { startTime },
+        { endTime },
+        { startTime, endTime: futureRange(12).endTime },
+      ]) {
+        await request(app.getHttpServer())
+          .get('/sitters')
+          .query(query)
+          .set(bearer(caller))
+          .expect(400);
+      }
+    });
+
+    it('returns the same rating as the reviews endpoint', async () => {
+      const caller = await createUser(prisma);
+      const sitter = await createUser(prisma);
+      const pet = await createPet(prisma, caller.id);
+      const sitterPet = await createPet(prisma, sitter.id);
+      const { profile, service } = await createSitter(prisma, sitter.id);
+      const other = await createSitter(prisma, caller.id);
+
+      async function review(
+        ownerId: number,
+        petId: number,
+        target: typeof other,
+        reviewerId: number,
+        rating: number,
+      ) {
+        const booking = await prisma.booking.create({
+          data: {
+            ownerId,
+            petId,
+            sitterProfileId: target.profile.id,
+            sitterServiceId: target.service.id,
+            startTime: new Date('2026-01-01T10:00:00Z'),
+            endTime: new Date('2026-01-01T11:00:00Z'),
+            status: 'COMPLETED',
+          },
+        });
+        await prisma.review.create({
+          data: { bookingId: booking.id, reviewerId, rating },
+        });
+      }
+      const mine = { profile, service };
+      await review(caller.id, pet.id, mine, caller.id, 5);
+      await review(caller.id, pet.id, mine, caller.id, 4);
+      // Written by the sitter, so it is not about them.
+      await review(caller.id, pet.id, mine, sitter.id, 1);
+      // Received as a pet owner.
+      await review(sitter.id, sitterPet.id, other, caller.id, 2);
+
+      const [listed] = await search(caller, {});
+      const reviews = await request(app.getHttpServer())
+        .get(`/reviews/user/${sitter.id}`)
+        .set(bearer(caller))
+        .expect(200);
+
+      expect(listed.reviewCount).toBe(3);
+      expect(listed.reviewCount).toBe(reviews.body.reviewCount);
+      expect(listed.averageRating).toBeCloseTo(reviews.body.averageRating);
+    });
   });
 });

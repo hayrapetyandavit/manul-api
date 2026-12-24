@@ -1,4 +1,12 @@
-import { IsInt, IsOptional, IsString, IsTimeZone, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  IsTimeZone,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class CreateSitterProfileDto {
   @IsOptional()
@@ -9,6 +17,12 @@ export class CreateSitterProfileDto {
   @IsInt()
   @Min(0)
   experienceYears?: number;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  city?: string;
 
   @IsTimeZone()
   timezone: string;

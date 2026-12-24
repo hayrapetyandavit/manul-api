@@ -21,6 +21,7 @@ describe('AvailabilityService', () => {
     sitterProfile: {
       findUniqueOrThrow: jest.Mock;
       findFirstOrThrow: jest.Mock;
+      findMany: jest.Mock;
     };
     sitterService: { findFirstOrThrow: jest.Mock };
     weeklyAvailability: {
@@ -70,6 +71,7 @@ describe('AvailabilityService', () => {
       sitterProfile: {
         findUniqueOrThrow: jest.fn(),
         findFirstOrThrow: jest.fn(),
+        findMany: jest.fn(),
       },
       sitterService: { findFirstOrThrow: jest.fn() },
       weeklyAvailability: {
@@ -726,5 +728,37 @@ describe('AvailabilityService', () => {
         service.assertAvailable(profileId, ServiceType.WALKING, start, end),
       ).rejects.toMatchObject({ code: 'P2025' });
     });
+  });
+
+  it('finds the profiles that are free for a whole visit', async () => {
+    const visit = {
+      startTime: date('2026-11-09T10:00:00.000Z'),
+      endTime: date('2026-11-09T12:00:00.000Z'),
+    };
+    const open = {
+      timezone: 'UTC',
+      weeklyAvailability: [],
+      availabilityOverrides: [],
+      bookings: [],
+    };
+    prisma.sitterProfile.findMany.mockResolvedValue([
+      { ...open, id: 1 },
+      { ...open, id: 2, bookings: [visit] },
+      {
+        ...open,
+        id: 3,
+        availabilityOverrides: [{ ...visit, type: 'BLOCK' }],
+      },
+      // Monday closes at 11:00, one hour before the visit ends.
+      { ...open, id: 4, weeklyAvailability: [slot(1, 540, 660)] },
+    ]);
+
+    await expect(
+      service.findFreeProfiles([1, 2, 3, 4], visit.startTime, visit.endTime),
+    ).resolves.toEqual({
+      daytime: new Set([1]),
+      overnight: new Set([1, 4]),
+    });
+    expect(prisma.sitterProfile.findMany).toHaveBeenCalledTimes(1);
   });
 });
