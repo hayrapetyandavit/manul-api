@@ -1,7 +1,9 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from 'generated/prisma/client';
-import { PetType, ServiceType } from 'generated/prisma/enums';
+import { PetType } from 'generated/prisma/enums';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { ownSitterServices } from 'src/service-types/sitter-services.include';
 import { CreateSitterServiceDto } from './dto/create-sitter-service.dto';
 import { SitterServicesService } from './sitter-services.service';
 
@@ -9,8 +11,10 @@ describe('SitterServicesService', () => {
   let service: SitterServicesService;
   let prisma: {
     sitterProfile: { findUniqueOrThrow: jest.Mock };
+    serviceType: { findUnique: jest.Mock };
     sitterService: {
       findMany: jest.Mock;
+      findFirstOrThrow: jest.Mock;
       findUnique: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
@@ -24,7 +28,7 @@ describe('SitterServicesService', () => {
     sitterProfile: { userId: owner },
   });
   const dto = {
-    type: ServiceType.WALKING,
+    type: 'WALKING',
     petTypes: [PetType.DOG],
     price: 25,
     durationMin: 30,
@@ -41,8 +45,12 @@ describe('SitterServicesService', () => {
   beforeEach(async () => {
     prisma = {
       sitterProfile: { findUniqueOrThrow: jest.fn() },
+      serviceType: {
+        findUnique: jest.fn().mockResolvedValue({ code: 'WALKING' }),
+      },
       sitterService: {
         findMany: jest.fn(),
+        findFirstOrThrow: jest.fn(),
         findUnique: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
@@ -67,6 +75,7 @@ describe('SitterServicesService', () => {
     await expect(service.findAllByUser(userId)).resolves.toBe(rows);
     expect(prisma.sitterService.findMany).toHaveBeenCalledWith({
       where: ownedBy(userId),
+      ...ownSitterServices,
     });
   });
 
@@ -77,6 +86,7 @@ describe('SitterServicesService', () => {
     await expect(service.findOneByUser(4, userId)).resolves.toBe(row);
     expect(prisma.sitterService.findUnique).toHaveBeenCalledWith({
       where: { id: 4, ...ownedBy(userId) },
+      ...ownSitterServices,
     });
   });
 
@@ -86,6 +96,7 @@ describe('SitterServicesService', () => {
     await expect(service.findOneByUser(4, otherUserId)).resolves.toBeNull();
     expect(prisma.sitterService.findUnique).toHaveBeenCalledWith({
       where: { id: 4, ...ownedBy(otherUserId) },
+      ...ownSitterServices,
     });
   });
 
@@ -114,6 +125,7 @@ describe('SitterServicesService', () => {
         durationMin: dto.durationMin,
         description: dto.description,
       },
+      ...ownSitterServices,
     });
   });
 
@@ -135,7 +147,37 @@ describe('SitterServicesService', () => {
     expect(prisma.sitterService.update).toHaveBeenCalledWith({
       where: { id: 4, ...ownedBy(userId) },
       data: { price: 30 },
+      ...ownSitterServices,
     });
+  });
+
+  it('rejects a new service whose type is unknown or deactivated', async () => {
+    prisma.sitterProfile.findUniqueOrThrow.mockResolvedValue({ id: 12 });
+    prisma.serviceType.findUnique.mockResolvedValue(null);
+
+    await expect(service.create(userId, dto)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.serviceType.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { code: 'WALKING', isActive: true } }),
+    );
+    expect(prisma.sitterService.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a deactivated type on update but cannot switch to one', async () => {
+    prisma.sitterService.findFirstOrThrow.mockResolvedValue({
+      type: 'WALKING',
+    });
+    prisma.sitterService.update.mockResolvedValue({ id: 4 });
+    prisma.serviceType.findUnique.mockResolvedValue(null);
+
+    await service.update(4, userId, { type: 'WALKING', price: 30 });
+    expect(prisma.sitterService.update).toHaveBeenCalledTimes(1);
+
+    await expect(
+      service.update(4, userId, { type: 'DAYCARE' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.sitterService.update).toHaveBeenCalledTimes(1);
   });
 
   it("user A cannot edit user B's sitter service", async () => {
@@ -149,6 +191,7 @@ describe('SitterServicesService', () => {
     expect(prisma.sitterService.update).toHaveBeenCalledWith({
       where: { id: 4, ...ownedBy(otherUserId) },
       data: { price: 1 },
+      ...ownSitterServices,
     });
   });
 

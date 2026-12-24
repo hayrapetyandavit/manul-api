@@ -23,7 +23,7 @@ import {
 export class BookingsService {
   private readonly bookingInclude = {
     pet: true,
-    sitterService: true,
+    sitterService: { include: { serviceType: true } },
     owner: {
       select: {
         id: true,
@@ -71,18 +71,22 @@ export class BookingsService {
           id: sitterServiceId,
           sitterProfileId,
           petTypes: { has: pet.type },
+          serviceType: { isActive: true },
           sitterProfile: {
             userId: { not: ownerId },
             user: { isActive: true, deletedAt: null },
           },
         },
-        include: { sitterProfile: { select: { timezone: true } } },
+        include: {
+          serviceType: { select: { overnight: true } },
+          sitterProfile: { select: { timezone: true } },
+        },
       });
 
       price = bookingPrice(service, start, end, service.sitterProfile.timezone);
       await this.availability.assertAvailable(
         sitterProfileId,
-        service.type,
+        service.serviceType.overnight,
         start,
         end,
       );

@@ -1,8 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { Prisma, ServiceType } from 'generated/prisma/client';
+import { Prisma } from 'generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { AvailabilityService } from 'src/availability/availability.service';
 import { ReviewsService } from 'src/reviews/reviews.service';
+import {
+  ownSitterServices,
+  publicSitterServices,
+} from 'src/service-types/sitter-services.include';
 import { CreateSitterProfileDto } from './dto/create-sitter-profile.dto';
 import { SittersService } from './sitters.service';
 
@@ -74,7 +78,7 @@ describe('SittersService', () => {
         firstName: true,
         lastName: true,
         picture: true,
-        sitterProfile: { include: { sitterServices: true } },
+        sitterProfile: { include: { sitterServices: publicSitterServices } },
       },
     });
   });
@@ -97,8 +101,8 @@ describe('SittersService', () => {
   });
 
   it('keeps only the services that can take the visit', async () => {
-    const walking = { id: 1, type: ServiceType.WALKING };
-    const overnight = { id: 2, type: ServiceType.OVERNIGHT };
+    const walking = { id: 1, serviceType: { overnight: false } };
+    const overnight = { id: 2, serviceType: { overnight: true } };
     const sitter = (id: number) => ({
       id,
       sitterProfile: { id: id * 10, sitterServices: [walking, overnight] },
@@ -129,7 +133,7 @@ describe('SittersService', () => {
     await expect(service.findProfile(userId)).resolves.toBe(profile);
     expect(prisma.sitterProfile.findUniqueOrThrow).toHaveBeenCalledWith({
       where: { userId },
-      include: { sitterServices: true },
+      include: { sitterServices: ownSitterServices },
     });
 
     prisma.sitterProfile.findUniqueOrThrow.mockRejectedValue(missingRecord());
@@ -138,7 +142,7 @@ describe('SittersService', () => {
     });
     expect(prisma.sitterProfile.findUniqueOrThrow).toHaveBeenLastCalledWith({
       where: { userId: otherUserId },
-      include: { sitterServices: true },
+      include: { sitterServices: ownSitterServices },
     });
   });
 
@@ -159,7 +163,7 @@ describe('SittersService', () => {
         experienceYears: 3,
         timezone: 'Asia/Tbilisi',
       },
-      include: { sitterServices: true },
+      include: { sitterServices: ownSitterServices },
     });
   });
 
@@ -177,7 +181,7 @@ describe('SittersService', () => {
     expect(prisma.sitterProfile.update).toHaveBeenCalledWith({
       where: { userId },
       data: { description: 'Daycare' },
-      include: { sitterServices: true },
+      include: { sitterServices: ownSitterServices },
     });
   });
 
@@ -192,7 +196,7 @@ describe('SittersService', () => {
     expect(prisma.sitterProfile.update).toHaveBeenCalledWith({
       where: { userId: otherUserId },
       data: { description: 'Stolen' },
-      include: { sitterServices: true },
+      include: { sitterServices: ownSitterServices },
     });
   });
 

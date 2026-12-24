@@ -1,4 +1,4 @@
-import { PetType, ServiceType } from '../../../generated/prisma/client';
+import { PetType } from '../../../generated/prisma/client';
 import {
   IsArray,
   IsEnum,
@@ -12,8 +12,10 @@ import {
 } from 'class-validator';
 
 export class CreateSitterServiceDto {
-  @IsEnum(ServiceType)
-  type: ServiceType;
+  /** Code of an active service type. The service checks that it exists. */
+  @IsString()
+  @IsNotEmpty()
+  type: string;
 
   @IsArray()
   @IsEnum(PetType, { each: true })

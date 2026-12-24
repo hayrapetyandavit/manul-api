@@ -41,7 +41,7 @@ export class AuthService {
   async findActiveUser(id: number): Promise<JwtUser | null> {
     return this.prisma.user.findUnique({
       where: { id, isActive: true, deletedAt: null },
-      select: { id: true, email: true },
+      select: { id: true, email: true, role: true },
     });
   }
 
@@ -52,7 +52,7 @@ export class AuthService {
     return user;
   }
 
-  async generateJwtToken(user: JwtUser) {
+  async generateJwtToken(user: Pick<JwtUser, 'id' | 'email'>) {
     const payload = { sub: user.id, email: user.email };
     return {
       access_token: this.jwtService.sign(payload),

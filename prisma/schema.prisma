@@ -17,7 +17,8 @@ model User {
   lastName  String?
   picture   String?
 
-  isActive Boolean @default(true)
+  role     UserRole @default(USER)
+  isActive Boolean  @default(true)
 
   deletedAt DateTime?
   createdAt DateTime  @default(now())
@@ -56,7 +57,8 @@ model SitterService {
   id                Int         @id @default(autoincrement())
   sitterProfileId   Int
 
-  type              ServiceType
+  /// ServiceType.code
+  type              String
   petTypes          PetType[]
 
   price             Decimal     @db.Decimal(10, 2)
@@ -67,12 +69,35 @@ model SitterService {
   updatedAt DateTime @updatedAt
 
   sitterProfile SitterProfile @relation(fields: [sitterProfileId], references: [id])
+  serviceType   ServiceType   @relation(fields: [type], references: [code], onDelete: Restrict, onUpdate: Restrict)
   bookings      Booking[]
 
   @@map("sitter_services")
 
   @@index([sitterProfileId])
+  @@index([type])
   @@unique([sitterProfileId, type])
+}
+
+/// Managed by administrators. Types are deactivated, never deleted.
+/// code and overnight are fixed at creation: existing services, prices, and
+/// availability depend on them.
+model ServiceType {
+  code        String  @id
+  name        String  @unique
+  description String?
+  /// Charged per night, and ignores weekly hours and OPEN overrides.
+  overnight   Boolean @default(false)
+  /// Inactive types cannot be offered, found, or booked. Existing bookings are kept.
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sitterServices SitterService[]
+
+  @@map("service_types")
 }
 
 /// DB CHECK: endTime > startTime.
@@ -166,7 +191,7 @@ model Review {
   @@map("reviews")
 }
 
-/// Working hours in the sitter's local time. Not used for OVERNIGHT.
+/// Working hours in the sitter's local time. Not used for overnight service types.
 /// weekday is ISO (Monday = 1 ... Sunday = 7), same as Postgres ISODOW and Luxon.
 /// DB CHECK: 1 <= weekday <= 7; 0 <= startMinute < endMinute <= 1440.
 /// DB EXCLUDE: windows of the same sitter and weekday must not overlap (touching ends are allowed).
@@ -217,11 +242,9 @@ enum BookingStatus {
   COMPLETED
 }
 
-enum ServiceType {
-  WALKING
-  DAYCARE
-  HOME_VISIT
-  OVERNIGHT
+enum UserRole {
+  USER
+  ADMIN
 }
 
 enum PetType {

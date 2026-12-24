@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import {
+  ownSitterServices,
+  publicSitterServices,
+} from 'src/service-types/sitter-services.include';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
@@ -11,7 +15,7 @@ export class UsersService {
       where: { email, deletedAt: null },
       include: {
         pets: true,
-        sitterProfile: { include: { sitterServices: true } },
+        sitterProfile: { include: { sitterServices: ownSitterServices } },
       },
     });
   }
@@ -24,7 +28,7 @@ export class UsersService {
         firstName: true,
         lastName: true,
         picture: true,
-        sitterProfile: { include: { sitterServices: true } },
+        sitterProfile: { include: { sitterServices: publicSitterServices } },
       },
     });
   }
