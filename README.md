@@ -68,7 +68,7 @@ All routes except `/auth/*` require a `Bearer <JWT>` token.
 | Resource | Endpoints |
 |---|---|
 | Auth | `GET /auth/google`, `GET /auth/google/redirect` |
-| Sitters | `GET /sitters`, `GET/POST/PATCH/DELETE /sitters/profile` |
+| Sitters | `GET /sitters` (optional `city`, `startTime` + `endTime`), `GET/POST/PATCH/DELETE /sitters/profile` |
 | Sitter Services | `POST/PATCH/DELETE /sitters/services` |
 | Bookings | `POST /bookings`, `GET /bookings`, `PATCH /bookings/:id` |
 | Pets | `GET/POST/PATCH/DELETE /pets` |

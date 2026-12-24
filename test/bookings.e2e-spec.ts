@@ -80,6 +80,30 @@ describe('Bookings (e2e)', () => {
     expect(Number(aimed.body.price)).toBe(25);
   });
 
+  it('charges overnight stays per night and names the sitter', async () => {
+    const owner = await createUser(prisma);
+    const sitterUser = await createUser(prisma);
+    const pet = await createPet(prisma, owner.id);
+    const { profile, service } = await createSitter(
+      prisma,
+      sitterUser.id,
+      'OVERNIGHT',
+    );
+
+    const response = await request(app.getHttpServer())
+      .post('/bookings')
+      .set(bearer(owner))
+      .send(bookingBody(pet.id, profile.id, service.id, futureRange(2, 72)))
+      .expect(201);
+
+    expect(Number(response.body.price)).toBe(75);
+    expect(response.body.sitterProfile).toEqual({
+      id: profile.id,
+      userId: sitterUser.id,
+      user: { firstName: 'Test', lastName: 'User' },
+    });
+  });
+
   it('accepts one of several simultaneous requests for the same slot', async () => {
     const { owner, pet, profile, service } = await bookingScene();
     const body = bookingBody(pet.id, profile.id, service.id);

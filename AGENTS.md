@@ -102,6 +102,7 @@ docker-entrypoint.sh            # Applies migrations, then starts the API
 - A sitter with no weekly-hours rows is unrestricted except for `BLOCK` overrides and `PENDING` or `ACCEPTED` bookings. The first weekly-hours row turns enforcement on, and a weekday with no row is then closed.
 - `BLOCK` overrides always win over weekly hours and `OPEN` overrides. `OVERNIGHT` services ignore weekly hours and `OPEN` overrides.
 - Free time is calculated when it is read. It is not stored. Targeted booking create checks it through `AvailabilityService.assertAvailable` before the overlap check.
+- `OVERNIGHT` bookings cost the service price per night, counted as midnights in the sitter's timezone (at least one). Other services cost the service price once. The rule lives in `src/bookings/booking-price.ts`; the portal previews the same total.
 - `Booking.price` and `Pet.weightKg` are `Decimal`. Do not assume they serialize as plain numbers.
 - `User` deletion is a soft delete: `UsersService.remove` sets `isActive: false` and `deletedAt`. List queries that mean "active users" filter `deletedAt: null`.
 
@@ -213,7 +214,7 @@ Routes below are the current controllers. Re-read the controller before adding o
 | Auth | `GET /auth/google`, `GET /auth/google/redirect` | Public |
 | Users | `GET /users/me`, `PATCH /users/me`, `DELETE /users/me`, `GET /users/:id` | JWT |
 | Pets | `POST /pets`, `GET /pets/:id`, `PATCH /pets/:id`, `DELETE /pets/:id` | JWT |
-| Sitters | `GET /sitters`, `GET/POST/PATCH/DELETE /sitters/profile` | JWT |
+| Sitters | `GET /sitters` (optional `city`, `startTime` + `endTime`), `GET/POST/PATCH/DELETE /sitters/profile` | JWT |
 | Sitter services | `GET/POST /sitters/services`, `GET/PATCH/DELETE /sitters/services/:id` | JWT |
 | Sitter availability | `GET/PUT /sitters/availability/weekly-hours`, `GET/POST /sitters/availability/overrides`, `DELETE /sitters/availability/overrides/:id`, `GET /sitters/:sitterProfileId/availability` | JWT |
 | Bookings | `POST /bookings`, `GET /bookings`, `PATCH /bookings/:id` | JWT |

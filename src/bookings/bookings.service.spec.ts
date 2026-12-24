@@ -70,6 +70,7 @@ describe('BookingsService', () => {
       price: 40,
       type: ServiceType.WALKING,
       petTypes: [PetType.DOG],
+      sitterProfile: { timezone: 'UTC' },
     });
     prisma.booking.findFirst.mockResolvedValue(null);
     prisma.booking.create.mockResolvedValue({ id: 1, price: 40 });
@@ -86,6 +87,7 @@ describe('BookingsService', () => {
           user: { isActive: true, deletedAt: null },
         },
       },
+      include: { sitterProfile: { select: { timezone: true } } },
     });
     expect(prisma.booking.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -170,6 +172,7 @@ describe('BookingsService', () => {
       price: 40,
       type: ServiceType.WALKING,
       petTypes: [PetType.DOG],
+      sitterProfile: { timezone: 'UTC' },
     });
     availability.assertAvailable.mockRejectedValue(
       new ConflictException('Sitter is not available in that time range'),

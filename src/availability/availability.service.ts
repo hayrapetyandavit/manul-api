@@ -228,4 +228,58 @@ export class AvailabilityService {
       throw new ConflictException('Sitter is not available in that time range');
     }
   }
+
+  /**
+   * Profiles that are free for the whole visit. Overnight is separate because
+   * it ignores weekly hours, so a sitter can be free for one and not the other.
+   */
+  async findFreeProfiles(
+    sitterProfileIds: number[],
+    startTime: Date,
+    endTime: Date,
+  ) {
+    const during = { startTime: { lt: endTime }, endTime: { gt: startTime } };
+    const profiles = await this.prisma.sitterProfile.findMany({
+      where: { id: { in: sitterProfileIds } },
+      select: {
+        id: true,
+        timezone: true,
+        weeklyAvailability: {
+          select: { weekday: true, startMinute: true, endMinute: true },
+        },
+        availabilityOverrides: {
+          where: during,
+          select: { startTime: true, endTime: true, type: true },
+        },
+        bookings: {
+          where: { ...during, status: { in: blockingBookingStatuses } },
+          select: { startTime: true, endTime: true },
+        },
+      },
+    });
+
+    const request = { startTime, endTime };
+    const freeIds = (overnight: boolean) =>
+      new Set(
+        profiles
+          .filter((profile) =>
+            isCovered(
+              availableRanges(
+                {
+                  timezone: profile.timezone,
+                  overnight,
+                  weekly: profile.weeklyAvailability,
+                  overrides: profile.availabilityOverrides,
+                  busy: profile.bookings,
+                },
+                request,
+              ),
+              request,
+            ),
+          )
+          .map((profile) => profile.id),
+      );
+
+    return { daytime: freeIds(false), overnight: freeIds(true) };
+  }
 }

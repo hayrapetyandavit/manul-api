@@ -38,6 +38,7 @@ model SitterProfile {
   description     String?
   experienceYears Int?
   timezone        String
+  city            String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

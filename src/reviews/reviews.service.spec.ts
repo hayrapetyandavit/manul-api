@@ -14,6 +14,7 @@ describe('ReviewsService', () => {
       findMany: jest.Mock;
       aggregate: jest.Mock;
     };
+    $queryRaw: jest.Mock;
   };
 
   const ownerId = 1;
@@ -82,6 +83,7 @@ describe('ReviewsService', () => {
         findMany: jest.fn(),
         aggregate: jest.fn(),
       },
+      $queryRaw: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -89,6 +91,20 @@ describe('ReviewsService', () => {
     }).compile();
 
     service = module.get(ReviewsService);
+  });
+
+  it('returns ratings keyed by user and skips the query for no users', async () => {
+    prisma.$queryRaw.mockResolvedValue([
+      { userId: 2, averageRating: 4.5, reviewCount: 2 },
+    ]);
+
+    await expect(service.summarizeForUsers([2, 3])).resolves.toEqual(
+      new Map([[2, { averageRating: 4.5, reviewCount: 2 }]]),
+    );
+
+    prisma.$queryRaw.mockClear();
+    await expect(service.summarizeForUsers([])).resolves.toEqual(new Map());
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('lets the owner review a completed booking and stores the caller as reviewer', async () => {

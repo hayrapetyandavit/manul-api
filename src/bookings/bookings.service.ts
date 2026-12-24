@@ -11,6 +11,7 @@ import {
   BookingParty,
   validateStatusTransition,
 } from './booking-status.transitions';
+import { bookingPrice } from './booking-price';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { DateTime } from 'luxon';
 import {
@@ -35,6 +36,7 @@ export class BookingsService {
       select: {
         id: true,
         userId: true,
+        user: { select: { firstName: true, lastName: true } },
       },
     },
   } satisfies Prisma.BookingInclude;
@@ -74,9 +76,10 @@ export class BookingsService {
             user: { isActive: true, deletedAt: null },
           },
         },
+        include: { sitterProfile: { select: { timezone: true } } },
       });
 
-      price = service.price;
+      price = bookingPrice(service, start, end, service.sitterProfile.timezone);
       await this.availability.assertAvailable(
         sitterProfileId,
         service.type,

@@ -27,8 +27,10 @@ describe('SittersController', () => {
   it('lists sitters for the current user and returns the rows', async () => {
     sittersService.findAll.mockResolvedValue([{ id: 2 }]);
 
-    await expect(controller.findAll(user)).resolves.toEqual([{ id: 2 }]);
-    expect(sittersService.findAll).toHaveBeenCalledWith(1);
+    await expect(
+      controller.findAll(user, { city: 'Tbilisi' }),
+    ).resolves.toEqual([{ id: 2 }]);
+    expect(sittersService.findAll).toHaveBeenCalledWith(1, { city: 'Tbilisi' });
   });
 
   it('loads the current user’s profile', async () => {
