@@ -125,7 +125,7 @@ docker-entrypoint.sh            # Applies migrations, then starts the API
 - Allowed booking flow:
 
 ```text
-PENDING → sitter: ACCEPTED | DECLINED (only before startTime); owner: CANCELLED; job: EXPIRED (from startTime)
+PENDING → sitter: ACCEPTED | DECLINED; owner: CANCELLED (all only before startTime); job: EXPIRED (from startTime)
 ACCEPTED → sitter: CANCELLED | COMPLETED; owner: CANCELLED (cancel only before startTime, complete only after endTime)
 DECLINED, CANCELLED, COMPLETED, EXPIRED → terminal
 ```

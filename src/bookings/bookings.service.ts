@@ -205,23 +205,13 @@ export class BookingsService {
         );
       }
 
+      // Accepting, declining and cancelling only make sense before the start.
       if (
-        status === BookingStatus.CANCELLED &&
-        booking.status === BookingStatus.ACCEPTED &&
+        status !== BookingStatus.COMPLETED &&
         DateTime.now() >= DateTime.fromJSDate(booking.startTime)
       ) {
         throw new BadRequestException(
-          'Booking cannot be cancelled after it starts',
-        );
-      }
-
-      if (
-        party === 'sitter' &&
-        booking.status === BookingStatus.PENDING &&
-        DateTime.now() >= DateTime.fromJSDate(booking.startTime)
-      ) {
-        throw new BadRequestException(
-          'Request cannot be answered after its start time',
+          'Booking can be answered or cancelled only before it starts',
         );
       }
     }

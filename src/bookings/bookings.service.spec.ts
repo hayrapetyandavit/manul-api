@@ -349,9 +349,13 @@ describe('BookingsService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it.each([BookingStatus.ACCEPTED, BookingStatus.DECLINED])(
-    'refuses the answer %s after the requested start time',
-    async (status) => {
+  it.each([
+    [2, BookingStatus.ACCEPTED],
+    [2, BookingStatus.DECLINED],
+    [1, BookingStatus.CANCELLED],
+  ])(
+    'stops user %i from setting an unanswered request to %s after its start time',
+    async (userId, status) => {
       prisma.booking.findFirstOrThrow.mockResolvedValue({
         id: 5,
         ownerId: 1,
@@ -361,8 +365,8 @@ describe('BookingsService', () => {
         sitterProfile: { userId: 2 },
       });
 
-      await expect(service.update(5, 2, { status })).rejects.toThrow(
-        'Request cannot be answered after its start time',
+      await expect(service.update(5, userId, { status })).rejects.toThrow(
+        'Booking can be answered or cancelled only before it starts',
       );
       expect(prisma.booking.update).not.toHaveBeenCalled();
     },
@@ -389,16 +393,18 @@ describe('BookingsService', () => {
 
       await expect(
         service.update(5, userId, { status: BookingStatus.CANCELLED }),
-      ).rejects.toThrow('Booking cannot be cancelled after it starts');
+      ).rejects.toThrow(
+        'Booking can be answered or cancelled only before it starts',
+      );
       expect(prisma.booking.update).not.toHaveBeenCalled();
     });
 
     it.each([
-      ['an accepted visit before it starts', hour, BookingStatus.ACCEPTED],
-      ['an unanswered request after its start', -hour, BookingStatus.PENDING],
-    ])('lets the owner cancel %s', async (_, offset, status) => {
+      ['an accepted visit', BookingStatus.ACCEPTED],
+      ['a pending request', BookingStatus.PENDING],
+    ])('lets the owner cancel %s before it starts', async (_, status) => {
       prisma.booking.findFirstOrThrow.mockResolvedValue(
-        bookingStartingIn(offset, status),
+        bookingStartingIn(hour, status),
       );
       prisma.booking.update.mockResolvedValue({ id: 5 });
 
