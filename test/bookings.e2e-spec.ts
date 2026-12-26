@@ -418,7 +418,7 @@ describe('Bookings (e2e)', () => {
     }
   });
 
-  it('completes ended bookings automatically and leaves the others alone', async () => {
+  it('updates ended and unanswered bookings and leaves the others alone', async () => {
     const { owner, pet, profile, service } = await bookingScene();
     const now = DateTime.now();
 
@@ -445,7 +445,7 @@ describe('Bookings (e2e)', () => {
     const unanswered = await createBooking(BookingStatus.PENDING, past);
     const cancelled = await createBooking(BookingStatus.CANCELLED, past);
 
-    await app.get(BookingsCron).completeEnded();
+    await app.get(BookingsCron).updateStatuses();
 
     const response = await request(app.getHttpServer())
       .get('/bookings')
@@ -461,7 +461,7 @@ describe('Bookings (e2e)', () => {
     expect(statuses).toEqual({
       [ended.id]: 'COMPLETED',
       [inProgress.id]: 'ACCEPTED',
-      [unanswered.id]: 'PENDING',
+      [unanswered.id]: 'EXPIRED',
       [cancelled.id]: 'CANCELLED',
     });
   });
@@ -510,7 +510,7 @@ describe('Bookings (e2e)', () => {
     const byHand = await answer('EXPIRED');
     expectMessage(byHand.body, 'from PENDING to EXPIRED');
 
-    await app.get(BookingsCron).expireUnanswered();
+    await app.get(BookingsCron).updateStatuses();
 
     const bookings = await prisma.booking.findMany();
     expect(
