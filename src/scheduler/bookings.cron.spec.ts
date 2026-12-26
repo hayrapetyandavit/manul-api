@@ -4,8 +4,11 @@ import { BookingsService } from 'src/bookings/bookings.service';
 import { BookingsCron } from './bookings.cron';
 
 describe('BookingsCron', () => {
-  it('registers a job that completes ended bookings', async () => {
-    const bookings = { completeEnded: jest.fn().mockResolvedValue(2) };
+  it('registers one job that completes and expires bookings', async () => {
+    const bookings = {
+      completeEnded: jest.fn().mockResolvedValue(2),
+      expireUnanswered: jest.fn().mockResolvedValue(1),
+    };
     const moduleRef = await Test.createTestingModule({
       imports: [ScheduleModule.forRoot()],
       providers: [
@@ -17,11 +20,12 @@ describe('BookingsCron', () => {
 
     const job = moduleRef
       .get(SchedulerRegistry)
-      .getCronJob('bookings_complete_ended');
+      .getCronJob('bookings_update_statuses');
     expect(job.isActive).toBe(true);
 
     await job.fireOnTick();
     expect(bookings.completeEnded).toHaveBeenCalledTimes(1);
+    expect(bookings.expireUnanswered).toHaveBeenCalledTimes(1);
 
     await moduleRef.close();
   });

@@ -240,6 +240,7 @@ enum BookingStatus {
   DECLINED
   CANCELLED
   COMPLETED
+  EXPIRED
 }
 
 enum UserRole {

@@ -418,7 +418,7 @@ describe('Bookings (e2e)', () => {
     }
   });
 
-  it('completes ended bookings automatically and leaves the others alone', async () => {
+  it('updates ended and unanswered bookings and leaves the others alone', async () => {
     const { owner, pet, profile, service } = await bookingScene();
     const now = DateTime.now();
 
@@ -445,7 +445,7 @@ describe('Bookings (e2e)', () => {
     const unanswered = await createBooking(BookingStatus.PENDING, past);
     const cancelled = await createBooking(BookingStatus.CANCELLED, past);
 
-    await app.get(BookingsCron).completeEnded();
+    await app.get(BookingsCron).updateStatuses();
 
     const response = await request(app.getHttpServer())
       .get('/bookings')
@@ -461,9 +461,69 @@ describe('Bookings (e2e)', () => {
     expect(statuses).toEqual({
       [ended.id]: 'COMPLETED',
       [inProgress.id]: 'ACCEPTED',
-      [unanswered.id]: 'PENDING',
+      [unanswered.id]: 'EXPIRED',
       [cancelled.id]: 'CANCELLED',
     });
+  });
+
+  it('expires unanswered requests once their start time passes', async () => {
+    const { owner, sitterUser, pet, profile, service } = await bookingScene();
+    const now = DateTime.now();
+
+    const createBooking = (
+      status: BookingStatus,
+      start: DateTime,
+      targeted = true,
+    ) =>
+      prisma.booking.create({
+        data: {
+          ownerId: owner.id,
+          petId: pet.id,
+          sitterProfileId: targeted ? profile.id : null,
+          sitterServiceId: targeted ? service.id : null,
+          price: 25,
+          startTime: start.toJSDate(),
+          endTime: start.plus({ hours: 2 }).toJSDate(),
+          status,
+        },
+      });
+
+    const past = now.minus({ minutes: 1 });
+    const unanswered = await createBooking(BookingStatus.PENDING, past);
+    const open = await createBooking(BookingStatus.PENDING, past, false);
+    const future = await createBooking(
+      BookingStatus.PENDING,
+      now.plus({ hours: 1 }),
+    );
+    const accepted = await createBooking(BookingStatus.ACCEPTED, past);
+
+    const answer = (status: string) =>
+      request(app.getHttpServer())
+        .patch(`/bookings/${unanswered.id}`)
+        .set(bearer(sitterUser))
+        .send({ status })
+        .expect(400);
+
+    const late = await answer('ACCEPTED');
+    expectMessage(late.body, 'cannot be answered after its start time');
+
+    const byHand = await answer('EXPIRED');
+    expectMessage(byHand.body, 'from PENDING to EXPIRED');
+
+    await app.get(BookingsCron).updateStatuses();
+
+    const bookings = await prisma.booking.findMany();
+    expect(
+      Object.fromEntries(bookings.map(({ id, status }) => [id, status])),
+    ).toEqual({
+      [unanswered.id]: 'EXPIRED',
+      [open.id]: 'EXPIRED',
+      [future.id]: 'PENDING',
+      [accepted.id]: 'ACCEPTED',
+    });
+
+    const afterwards = await answer('ACCEPTED');
+    expectMessage(afterwards.body, 'from EXPIRED to ACCEPTED');
   });
 
   it('limits note changes to the party and status that may edit them', async () => {

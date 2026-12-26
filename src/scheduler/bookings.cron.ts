@@ -8,12 +8,13 @@ export class BookingsCron {
 
   constructor(private readonly bookings: BookingsService) {}
 
-  @Cron(CronExpression.EVERY_MINUTE, { name: 'bookings_complete_ended' })
-  async completeEnded() {
-    const count = await this.bookings.completeEnded();
+  @Cron(CronExpression.EVERY_MINUTE, { name: 'bookings_update_statuses' })
+  async updateStatuses() {
+    const completed = await this.bookings.completeEnded();
+    const expired = await this.bookings.expireUnanswered();
 
-    if (count > 0) {
-      this.logger.log(`Completed ${count} ended booking(s)`);
+    if (completed > 0 || expired > 0) {
+      this.logger.log(`Bookings completed: ${completed}, expired: ${expired}`);
     }
   }
 }

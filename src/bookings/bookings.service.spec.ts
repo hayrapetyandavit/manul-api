@@ -349,6 +349,25 @@ describe('BookingsService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it.each([BookingStatus.ACCEPTED, BookingStatus.DECLINED])(
+    'refuses the answer %s after the requested start time',
+    async (status) => {
+      prisma.booking.findFirstOrThrow.mockResolvedValue({
+        id: 5,
+        ownerId: 1,
+        status: BookingStatus.PENDING,
+        startTime: new Date('2020-01-01T00:00:00.000Z'),
+        endTime: new Date('2099-01-01T00:00:00.000Z'),
+        sitterProfile: { userId: 2 },
+      });
+
+      await expect(service.update(5, 2, { status })).rejects.toThrow(
+        'Request cannot be answered after its start time',
+      );
+      expect(prisma.booking.update).not.toHaveBeenCalled();
+    },
+  );
+
   describe('cancelling', () => {
     const hour = 60 * 60 * 1000;
     const bookingStartingIn = (offset: number, status: BookingStatus) => ({
