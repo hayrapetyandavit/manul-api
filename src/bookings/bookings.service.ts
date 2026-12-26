@@ -11,6 +11,7 @@ import {
   BookingParty,
   validateStatusTransition,
 } from './booking-status.transitions';
+import { BookingEvent, bookingStatusEvent } from './booking-events.types';
 import { bookingPrice } from './booking-price';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { DateTime } from 'luxon';
@@ -129,7 +130,7 @@ export class BookingsService {
         include: this.bookingInclude,
       });
 
-      await this.outbox.add(tx, {
+      await this.addEvent(tx, {
         topic: 'booking.created',
         payload: { bookingId: created.id },
       });
@@ -216,16 +217,40 @@ export class BookingsService {
       }
     }
 
-    return this.prisma.booking.update({
-      where: {
-        id,
-        status: booking.status,
-        ...(party === 'owner'
-          ? { ownerId: userId }
-          : { sitterProfile: { userId } }),
-      },
-      data: { status, ownerNotes, sitterNotes },
-      include: this.bookingInclude,
+    const event = bookingStatusEvent(id, status, party);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.booking.update({
+        where: {
+          id,
+          status: booking.status,
+          ...(party === 'owner'
+            ? { ownerId: userId }
+            : { sitterProfile: { userId } }),
+        },
+        data: { status, ownerNotes, sitterNotes },
+        include: this.bookingInclude,
+      });
+
+      if (event) {
+        await this.addEvent(tx, event);
+      }
+
+      return result;
+    });
+
+    if (event) {
+      this.outbox.notify();
+    }
+
+    return updated;
+  }
+
+  /** The key keeps the events of one booking in the order they happened. */
+  private addEvent(tx: Prisma.TransactionClient, event: BookingEvent) {
+    return this.outbox.add(tx, {
+      ...event,
+      key: `booking:${event.payload.bookingId}`,
     });
   }
 

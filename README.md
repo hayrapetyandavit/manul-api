@@ -55,6 +55,8 @@ Railway builds the `Dockerfile` at the repository root. On start, `docker-entryp
 | `CLIENT_ID`, `CLIENT_SECRET` | Google OAuth client |
 | `REDIRECT_URI` | `https://<api-domain>/auth/google/redirect`, also added to the Google OAuth client |
 | `FRONTEND_URL` | Frontend URL |
+| `RESEND_API_KEY` | [Resend](https://resend.com) API key. The API does not start in production without it |
+| `EMAIL_FROM` | Sender on a domain verified in Resend, for example `Manul <bookings@example.com>` |
 | `ALLOWED_ORIGINS` | Frontend origins, comma-separated, without a trailing slash |
 
 4. Set the healthcheck path to `/` and the draining time to 10 seconds.

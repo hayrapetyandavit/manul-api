@@ -34,6 +34,8 @@ export function loadTestEnv() {
 
   assertTestDatabase(process.env.DATABASE_URL);
   process.env.OUTBOX_RELAY = 'off';
+  // An empty value also hides a key in .env, so tests never send real email.
+  process.env.RESEND_API_KEY = '';
 }
 
 function applyAuthDefaults() {

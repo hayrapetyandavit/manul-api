@@ -43,6 +43,7 @@ src/
   availability/                 # Weekly hours, overrides, and the availability check
   bookings/                     # Booking create/list/update and status transitions
   reviews/                      # Reviews for completed bookings
+  notifications/                # Who hears about an event, and the email channel
   common/
     middleware/                 # HTTP request logging
     validators/                 # Custom class-validator constraints
@@ -137,6 +138,14 @@ Owner notes change only while `PENDING`. Sitter notes change only while `PENDING
 - `PrismaClientExceptionFilter` maps `P2025` to 404 and `P2002` to 409 with generic messages. Other known Prisma errors return a generic 500. Do not log or return the raw Prisma message.
 - Do not expose SQL, credentials, stack traces, or Prisma client internals in new API error messages.
 - Do not add a parallel error-code or interceptor system unless explicitly requested.
+
+**Notifications:**
+
+- `BookingsService` publishes `booking.created`, `booking.accepted`, `booking.declined`, and `booking.cancelled` through the outbox, in the same transaction as the write. Topics and payloads are in `src/bookings/booking-events.types.ts`. Never send a notification from a request handler.
+- `NotificationsService` decides who is told and with which facts. It must not know about channels.
+- A channel is one `@OnOutboxMessage` handler with its own `consumer` name, such as `notifications-email`. To add one, add a handler and its wording; do not change the events or the email code. Never rename a `consumer`: every past message would look new to it.
+- Delivery is at least once. Pass the message id to the provider as an idempotency key.
+- A failed message is tried 10 times over roughly 12 to 25 minutes, then moved to `nest_outbox.dead_letters`. Throw `NonRetryableMessageError` when a retry cannot help. Keep addresses out of error messages, because the outbox logs and stores them.
 
 ### 3. Class validation and transformation
 
@@ -284,9 +293,10 @@ Read values through `ConfigService` where the surrounding code already does. `Pr
 | `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE` | Local Postgres in Docker Compose |
 | `PORT` | HTTP port (`src/config/app.config.ts`, default 3000) |
 | `ALLOWED_ORIGINS` | CORS origin list, comma-separated |
-| `FRONTEND_URL` | OAuth success redirect (default `http://localhost:5173`) |
+| `FRONTEND_URL` | OAuth success redirect and links in emails (default `http://localhost:5173`) |
 | `JWT_SECRET` | JWT sign and verify (required) |
 | `JWT_EXPIRES_IN` | JWT lifetime with a unit, such as `12h` or `7d` (default `7d`) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Email through Resend. Required when `NODE_ENV` is `production`; without a key elsewhere, emails are skipped and logged by event id |
 | `RUN_MIGRATIONS` | Set to `false` to skip `prisma migrate deploy` in `docker-entrypoint.sh` |
 | `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` | Google OAuth |
 

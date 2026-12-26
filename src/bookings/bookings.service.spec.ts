@@ -101,6 +101,7 @@ describe('BookingsService', () => {
     expect(outbox.add).toHaveBeenCalledWith(prisma, {
       topic: 'booking.created',
       payload: { bookingId: 1 },
+      key: 'booking:1',
     });
     expect(outbox.notify).toHaveBeenCalledTimes(1);
     expect(availability.assertAvailable).toHaveBeenCalledWith(
@@ -250,6 +251,7 @@ describe('BookingsService', () => {
         data: expect.objectContaining({ ownerNotes: 'Gate code 1234' }),
       }),
     );
+    expect(outbox.add).not.toHaveBeenCalled();
 
     prisma.booking.findFirstOrThrow.mockResolvedValue({
       id: 5,
@@ -315,6 +317,32 @@ describe('BookingsService', () => {
       service.update(5, 2, { sitterNotes: 'too late' }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it.each([
+    [2, BookingStatus.ACCEPTED, 'booking.accepted', {}],
+    [2, BookingStatus.DECLINED, 'booking.declined', {}],
+    [1, BookingStatus.CANCELLED, 'booking.cancelled', { cancelledBy: 'owner' }],
+  ])(
+    'publishes the change when user %i sets %s',
+    async (userId, status, topic, extra) => {
+      prisma.booking.findFirstOrThrow.mockResolvedValue({
+        id: 5,
+        ownerId: 1,
+        status: BookingStatus.PENDING,
+        startTime: new Date('2099-01-01T00:00:00.000Z'),
+      });
+      prisma.booking.update.mockResolvedValue({ id: 5 });
+
+      await service.update(5, userId, { status });
+
+      expect(outbox.add).toHaveBeenCalledWith(prisma, {
+        topic,
+        payload: { bookingId: 5, ...extra },
+        key: 'booking:5',
+      });
+      expect(outbox.notify).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('completes an accepted booking once the end time has passed', async () => {
     prisma.booking.findFirstOrThrow.mockResolvedValue({
