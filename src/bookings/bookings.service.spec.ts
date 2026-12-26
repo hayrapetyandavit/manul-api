@@ -349,9 +349,13 @@ describe('BookingsService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it.each([BookingStatus.ACCEPTED, BookingStatus.DECLINED])(
-    'refuses the answer %s after the requested start time',
-    async (status) => {
+  it.each([
+    [2, BookingStatus.ACCEPTED],
+    [2, BookingStatus.DECLINED],
+    [1, BookingStatus.CANCELLED],
+  ])(
+    'stops user %i from setting an unanswered request to %s after its start time',
+    async (userId, status) => {
       prisma.booking.findFirstOrThrow.mockResolvedValue({
         id: 5,
         ownerId: 1,
@@ -361,8 +365,8 @@ describe('BookingsService', () => {
         sitterProfile: { userId: 2 },
       });
 
-      await expect(service.update(5, 2, { status })).rejects.toThrow(
-        'Request cannot be answered after its start time',
+      await expect(service.update(5, userId, { status })).rejects.toThrow(
+        'Request has expired because its start time has passed',
       );
       expect(prisma.booking.update).not.toHaveBeenCalled();
     },
@@ -394,11 +398,11 @@ describe('BookingsService', () => {
     });
 
     it.each([
-      ['an accepted visit before it starts', hour, BookingStatus.ACCEPTED],
-      ['an unanswered request after its start', -hour, BookingStatus.PENDING],
-    ])('lets the owner cancel %s', async (_, offset, status) => {
+      ['an accepted visit', BookingStatus.ACCEPTED],
+      ['a pending request', BookingStatus.PENDING],
+    ])('lets the owner cancel %s before it starts', async (_, status) => {
       prisma.booking.findFirstOrThrow.mockResolvedValue(
-        bookingStartingIn(offset, status),
+        bookingStartingIn(hour, status),
       );
       prisma.booking.update.mockResolvedValue({ id: 5 });
 

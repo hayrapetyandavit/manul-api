@@ -216,12 +216,11 @@ export class BookingsService {
       }
 
       if (
-        party === 'sitter' &&
         booking.status === BookingStatus.PENDING &&
         DateTime.now() >= DateTime.fromJSDate(booking.startTime)
       ) {
         throw new BadRequestException(
-          'Request cannot be answered after its start time',
+          'Request has expired because its start time has passed',
         );
       }
     }
