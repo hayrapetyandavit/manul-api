@@ -3,6 +3,7 @@ import { OutboxRelay } from '@nestjs/outbox';
 import { DateTime } from 'luxon';
 import request from 'supertest';
 import { BookingStatus } from 'generated/prisma/client';
+import { BookingsCron } from 'src/scheduler/bookings.cron';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { bearer } from './utils/auth';
 import { createTestApp } from './utils/create-test-app';
@@ -387,6 +388,54 @@ describe('Bookings (e2e)', () => {
       .expect(200);
 
     expect(completed.body.status).toBe('COMPLETED');
+  });
+
+  it('completes ended bookings automatically and leaves the others alone', async () => {
+    const { owner, pet, profile, service } = await bookingScene();
+    const now = DateTime.now();
+
+    const createBooking = (status: BookingStatus, end: DateTime) =>
+      prisma.booking.create({
+        data: {
+          ownerId: owner.id,
+          petId: pet.id,
+          sitterProfileId: profile.id,
+          sitterServiceId: service.id,
+          price: 25,
+          startTime: end.minus({ hours: 2 }).toJSDate(),
+          endTime: end.toJSDate(),
+          status,
+        },
+      });
+
+    const past = now.minus({ minutes: 1 });
+    const ended = await createBooking(BookingStatus.ACCEPTED, past);
+    const inProgress = await createBooking(
+      BookingStatus.ACCEPTED,
+      now.plus({ hours: 1 }),
+    );
+    const unanswered = await createBooking(BookingStatus.PENDING, past);
+    const cancelled = await createBooking(BookingStatus.CANCELLED, past);
+
+    await app.get(BookingsCron).completeEnded();
+
+    const response = await request(app.getHttpServer())
+      .get('/bookings')
+      .set(bearer(owner))
+      .expect(200);
+    const statuses = Object.fromEntries(
+      response.body.map((booking: { id: number; status: string }) => [
+        booking.id,
+        booking.status,
+      ]),
+    );
+
+    expect(statuses).toEqual({
+      [ended.id]: 'COMPLETED',
+      [inProgress.id]: 'ACCEPTED',
+      [unanswered.id]: 'PENDING',
+      [cancelled.id]: 'CANCELLED',
+    });
   });
 
   it('limits note changes to the party and status that may edit them', async () => {

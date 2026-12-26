@@ -130,6 +130,8 @@ ACCEPTED → sitter: CANCELLED | COMPLETED (complete only after endTime); owner:
 DECLINED, CANCELLED, COMPLETED → terminal
 ```
 
+`BookingsCron` in `src/scheduler/` moves `ACCEPTED` bookings to `COMPLETED` every minute once `endTime` has passed. It is one conditional update, so it is safe on several instances. The sitter can still complete a booking by hand before the job reaches it.
+
 Owner notes change only while `PENDING`. Sitter notes change only while `PENDING` or `ACCEPTED`. `PATCH /bookings/:id` accepts status and those notes only.
 
 - `PrismaClientExceptionFilter` maps `P2025` to 404 and `P2002` to 409 with generic messages. Other known Prisma errors return a generic 500. Do not log or return the raw Prisma message.

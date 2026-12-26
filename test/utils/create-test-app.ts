@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import { AppModule } from 'src/app.module';
 import { configureApp } from 'src/app.setup';
@@ -15,6 +16,11 @@ export async function createTestApp(): Promise<{
   const app = moduleFixture.createNestApplication();
   configureApp(app);
   await app.init();
+
+  // Jobs would change bookings in the middle of a test. Tests call them directly.
+  for (const job of app.get(SchedulerRegistry).getCronJobs().values()) {
+    await job.stop();
+  }
 
   return { app, prisma: app.get(PrismaService) };
 }

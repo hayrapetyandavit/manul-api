@@ -218,4 +218,20 @@ export class BookingsService {
       include: this.bookingInclude,
     });
   }
+
+  /**
+   * Safe to run on several instances at once: the single update only matches
+   * bookings that are still accepted, so repeated runs change nothing.
+   */
+  async completeEnded() {
+    const { count } = await this.prisma.booking.updateMany({
+      where: {
+        status: BookingStatus.ACCEPTED,
+        endTime: { lte: DateTime.now().toJSDate() },
+      },
+      data: { status: BookingStatus.COMPLETED },
+    });
+
+    return count;
+  }
 }
