@@ -6,6 +6,7 @@ import {
 import { Prisma } from 'generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
+import { photoId } from 'src/photos/photo.select';
 import { UpdatePetDto } from './dto/update-pet.dto';
 
 @Injectable()
@@ -18,13 +19,14 @@ export class PetsService {
         ...createPetDto,
         ownerId,
       },
+      include: { photo: photoId },
     });
   }
 
   async findOne(id: number, ownerId: number) {
     const pet = await this.prisma.pet.findUnique({
       where: { id, ownerId },
-      include: { owner: true },
+      include: { owner: true, photo: photoId },
     });
 
     if (!pet) {
@@ -38,6 +40,7 @@ export class PetsService {
     return this.prisma.pet.update({
       where: { id, ownerId },
       data: updatePetDto,
+      include: { photo: photoId },
     });
   }
 

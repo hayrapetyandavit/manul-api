@@ -28,6 +28,10 @@ describe('ReviewsService', () => {
     createdAt: true,
     updatedAt: true,
   };
+  const listSelect = {
+    ...publicSelect,
+    booking: { select: { pet: { select: { name: true, breed: true } } } },
+  };
   const publicReview = {
     id: 1,
     bookingId: 9,
@@ -93,17 +97,24 @@ describe('ReviewsService', () => {
     service = module.get(ReviewsService);
   });
 
-  it('returns ratings keyed by user and skips the query for no users', async () => {
+  it('returns totals keyed by sitter and skips the query for no users', async () => {
     prisma.$queryRaw.mockResolvedValue([
-      { userId: 2, averageRating: 4.5, reviewCount: 2 },
+      {
+        userId: 2,
+        averageRating: 4.5,
+        reviewCount: 2,
+        latestComment: 'Kind',
+      },
     ]);
 
-    await expect(service.summarizeForUsers([2, 3])).resolves.toEqual(
-      new Map([[2, { averageRating: 4.5, reviewCount: 2 }]]),
+    await expect(service.summarizeSitters([2, 3])).resolves.toEqual(
+      new Map([
+        [2, { averageRating: 4.5, reviewCount: 2, latestComment: 'Kind' }],
+      ]),
     );
 
     prisma.$queryRaw.mockClear();
-    await expect(service.summarizeForUsers([])).resolves.toEqual(new Map());
+    await expect(service.summarizeSitters([])).resolves.toEqual(new Map());
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
@@ -177,21 +188,24 @@ describe('ReviewsService', () => {
   });
 
   it('returns reviews about a user, excluding ones they wrote, with the average', async () => {
-    prisma.review.findMany.mockResolvedValue([publicReview]);
+    const pet = { name: 'Bars', breed: 'Siberian' };
+    prisma.review.findMany.mockResolvedValue([
+      { ...publicReview, booking: { pet } },
+    ]);
     prisma.review.aggregate.mockResolvedValue({
       _avg: { rating: 4.5 },
       _count: 2,
     });
 
     await expect(service.findForUser(sitterUserId)).resolves.toEqual({
-      reviews: [publicReview],
+      reviews: [{ ...publicReview, pet }],
       averageRating: 4.5,
       reviewCount: 2,
     });
 
     expect(prisma.review.findMany).toHaveBeenCalledWith({
       where: aboutUser(sitterUserId),
-      select: publicSelect,
+      select: listSelect,
       orderBy: { createdAt: 'desc' },
     });
     expect(prisma.review.aggregate).toHaveBeenCalledWith({
@@ -199,6 +213,25 @@ describe('ReviewsService', () => {
       _avg: { rating: true },
       _count: true,
     });
+  });
+
+  it('leaves reviews of the sitter as an owner off the sitter list', async () => {
+    prisma.review.findMany.mockResolvedValue([]);
+    prisma.review.aggregate.mockResolvedValue({
+      _avg: { rating: null },
+      _count: 0,
+    });
+
+    await service.findForSitter(sitterUserId);
+
+    expect(prisma.review.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          booking: { sitterProfile: { userId: sitterUserId } },
+          NOT: { reviewerId: sitterUserId },
+        },
+      }),
+    );
   });
 
   it('returns an empty summary when the user has no reviews about them', async () => {

@@ -34,10 +34,16 @@ describe('AvailabilityController', () => {
     controller = module.get(AvailabilityController);
   });
 
-  it('protects every route with the JWT guard', () => {
-    expect(
-      Reflect.getMetadata(GUARDS_METADATA, AvailabilityController),
-    ).toEqual([JwtAuthGuard]);
+  it('protects every route except the public free times', () => {
+    const guards = (route: keyof AvailabilityController) =>
+      Reflect.getMetadata(GUARDS_METADATA, controller[route]);
+
+    expect(guards('getWeeklyHours')).toEqual([JwtAuthGuard]);
+    expect(guards('setWeeklyHours')).toEqual([JwtAuthGuard]);
+    expect(guards('listOverrides')).toEqual([JwtAuthGuard]);
+    expect(guards('createOverride')).toEqual([JwtAuthGuard]);
+    expect(guards('removeOverride')).toEqual([JwtAuthGuard]);
+    expect(guards('getSitterAvailability')).toBeUndefined();
   });
 
   it("returns the current user's weekly hours", async () => {

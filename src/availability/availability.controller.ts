@@ -19,21 +19,23 @@ import { CreateAvailabilityOverrideDto } from './dto/create-availability-overrid
 import { ListAvailabilityOverridesDto } from './dto/list-availability-overrides.dto';
 import { SitterAvailabilityDto } from './dto/sitter-availability.dto';
 
-@UseGuards(JwtAuthGuard)
 @Controller('sitters')
 export class AvailabilityController {
   constructor(private readonly availabilityService: AvailabilityService) {}
 
+  @UseGuards(JwtAuthGuard)
   @Get('availability/weekly-hours')
   getWeeklyHours(@CurrentUser() user: JwtUser) {
     return this.availabilityService.getWeeklyHours(user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Put('availability/weekly-hours')
   setWeeklyHours(@CurrentUser() user: JwtUser, @Body() dto: SetWeeklyHoursDto) {
     return this.availabilityService.setWeeklyHours(user.id, dto);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('availability/overrides')
   listOverrides(
     @CurrentUser() user: JwtUser,
@@ -42,6 +44,7 @@ export class AvailabilityController {
     return this.availabilityService.listOverrides(user.id, query);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Post('availability/overrides')
   createOverride(
     @CurrentUser() user: JwtUser,
@@ -50,6 +53,7 @@ export class AvailabilityController {
     return this.availabilityService.createOverride(user.id, dto);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Delete('availability/overrides/:id')
   removeOverride(
     @Param('id', ParseIntPipe) id: number,

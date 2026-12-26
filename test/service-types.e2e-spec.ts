@@ -41,7 +41,7 @@ describe('Service types (e2e)', () => {
 
   it('lists the former enum values in order', async () => {
     const user = await createUser(prisma);
-    await http().get('/service-types').expect(401);
+    await http().get('/service-types/all').expect(401);
 
     const { body } = await http()
       .get('/service-types')

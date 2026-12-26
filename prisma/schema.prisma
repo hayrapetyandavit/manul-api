@@ -40,6 +40,7 @@ model SitterProfile {
   experienceYears Int?
   timezone        String
   city            String?
+  givesMedication Boolean  @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -49,6 +50,7 @@ model SitterProfile {
   bookings              Booking[]                    @relation("SitterProfileBookings")
   weeklyAvailability    WeeklyAvailability[]
   availabilityOverrides AvailabilityOverride[]
+  photos                Photo[]
 
   @@map("sitter_profiles")
 }
@@ -166,6 +168,7 @@ model Pet {
 
   owner    User      @relation(fields: [ownerId], references: [id])
   bookings Booking[]
+  photo    Photo?
 
   @@map("pets")
 
@@ -227,6 +230,26 @@ model AvailabilityOverride {
 
   @@index([sitterProfileId, endTime])
   @@map("availability_overrides")
+}
+
+/// A picture of a pet or of a sitter's home and guests, stored as uploaded.
+/// Anyone with the id can load it, so the id is random and changes when the picture does.
+/// DB CHECK: exactly one of petId and sitterProfileId is set.
+model Photo {
+  id              String @id @default(uuid())
+  petId           Int?   @unique
+  sitterProfileId Int?
+
+  contentType String
+  data        Bytes
+
+  createdAt DateTime @default(now())
+
+  pet           Pet?           @relation(fields: [petId], references: [id], onDelete: Cascade)
+  sitterProfile SitterProfile? @relation(fields: [sitterProfileId], references: [id], onDelete: Cascade)
+
+  @@index([sitterProfileId])
+  @@map("photos")
 }
 
 enum DateOverrideType {
