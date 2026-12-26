@@ -204,6 +204,16 @@ export class BookingsService {
           'Booking can be completed only after it ends',
         );
       }
+
+      if (
+        status === BookingStatus.CANCELLED &&
+        booking.status === BookingStatus.ACCEPTED &&
+        DateTime.now() >= DateTime.fromJSDate(booking.startTime)
+      ) {
+        throw new BadRequestException(
+          'Booking cannot be cancelled after it starts',
+        );
+      }
     }
 
     return this.prisma.booking.update({
@@ -217,5 +227,21 @@ export class BookingsService {
       data: { status, ownerNotes, sitterNotes },
       include: this.bookingInclude,
     });
+  }
+
+  /**
+   * Safe to run on several instances at once: the single update only matches
+   * bookings that are still accepted, so repeated runs change nothing.
+   */
+  async completeEnded() {
+    const { count } = await this.prisma.booking.updateMany({
+      where: {
+        status: BookingStatus.ACCEPTED,
+        endTime: { lte: DateTime.now().toJSDate() },
+      },
+      data: { status: BookingStatus.COMPLETED },
+    });
+
+    return count;
   }
 }

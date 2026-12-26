@@ -126,9 +126,11 @@ docker-entrypoint.sh            # Applies migrations, then starts the API
 
 ```text
 PENDING → sitter: ACCEPTED | DECLINED; owner: CANCELLED
-ACCEPTED → sitter: CANCELLED | COMPLETED (complete only after endTime); owner: CANCELLED
+ACCEPTED → sitter: CANCELLED | COMPLETED; owner: CANCELLED (cancel only before startTime, complete only after endTime)
 DECLINED, CANCELLED, COMPLETED → terminal
 ```
+
+`BookingsCron` in `src/scheduler/` moves `ACCEPTED` bookings to `COMPLETED` every minute once `endTime` has passed. It is one conditional update, so it is safe on several instances. The sitter can still complete a booking by hand before the job reaches it.
 
 Owner notes change only while `PENDING`. Sitter notes change only while `PENDING` or `ACCEPTED`. `PATCH /bookings/:id` accepts status and those notes only.
 

@@ -8,5 +8,6 @@ import { BookingCreatedHandler } from './handlers/booking-created.handler';
   imports: [AvailabilityModule],
   controllers: [BookingsController],
   providers: [BookingsService, BookingCreatedHandler],
+  exports: [BookingsService],
 })
 export class BookingsModule {}
