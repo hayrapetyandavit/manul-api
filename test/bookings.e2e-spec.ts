@@ -414,7 +414,7 @@ describe('Bookings (e2e)', () => {
         .send({ status: 'CANCELLED' })
         .expect(400);
 
-      expectMessage(response.body, 'cannot be cancelled after it starts');
+      expectMessage(response.body, 'only before it starts');
     }
   });
 
@@ -505,14 +505,14 @@ describe('Bookings (e2e)', () => {
         .expect(400);
 
     const late = await answer('ACCEPTED');
-    expectMessage(late.body, 'its start time has passed');
+    expectMessage(late.body, 'only before it starts');
 
     const ownerCancel = await request(app.getHttpServer())
       .patch(`/bookings/${unanswered.id}`)
       .set(bearer(owner))
       .send({ status: 'CANCELLED' })
       .expect(400);
-    expectMessage(ownerCancel.body, 'its start time has passed');
+    expectMessage(ownerCancel.body, 'only before it starts');
 
     const byHand = await answer('EXPIRED');
     expectMessage(byHand.body, 'from PENDING to EXPIRED');

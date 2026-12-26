@@ -366,7 +366,7 @@ describe('BookingsService', () => {
       });
 
       await expect(service.update(5, userId, { status })).rejects.toThrow(
-        'Request has expired because its start time has passed',
+        'Booking can be answered or cancelled only before it starts',
       );
       expect(prisma.booking.update).not.toHaveBeenCalled();
     },
@@ -393,7 +393,9 @@ describe('BookingsService', () => {
 
       await expect(
         service.update(5, userId, { status: BookingStatus.CANCELLED }),
-      ).rejects.toThrow('Booking cannot be cancelled after it starts');
+      ).rejects.toThrow(
+        'Booking can be answered or cancelled only before it starts',
+      );
       expect(prisma.booking.update).not.toHaveBeenCalled();
     });
 

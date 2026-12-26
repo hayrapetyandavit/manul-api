@@ -205,22 +205,13 @@ export class BookingsService {
         );
       }
 
+      // Accepting, declining and cancelling only make sense before the start.
       if (
-        status === BookingStatus.CANCELLED &&
-        booking.status === BookingStatus.ACCEPTED &&
+        status !== BookingStatus.COMPLETED &&
         DateTime.now() >= DateTime.fromJSDate(booking.startTime)
       ) {
         throw new BadRequestException(
-          'Booking cannot be cancelled after it starts',
-        );
-      }
-
-      if (
-        booking.status === BookingStatus.PENDING &&
-        DateTime.now() >= DateTime.fromJSDate(booking.startTime)
-      ) {
-        throw new BadRequestException(
-          'Request has expired because its start time has passed',
+          'Booking can be answered or cancelled only before it starts',
         );
       }
     }
