@@ -390,6 +390,34 @@ describe('Bookings (e2e)', () => {
     expect(completed.body.status).toBe('COMPLETED');
   });
 
+  it('stops both sides from cancelling a visit that has started', async () => {
+    const { owner, sitterUser, pet, profile, service } = await bookingScene();
+    const now = DateTime.now();
+
+    const booking = await prisma.booking.create({
+      data: {
+        ownerId: owner.id,
+        petId: pet.id,
+        sitterProfileId: profile.id,
+        sitterServiceId: service.id,
+        price: 25,
+        startTime: now.minus({ hours: 1 }).toJSDate(),
+        endTime: now.plus({ hours: 1 }).toJSDate(),
+        status: BookingStatus.ACCEPTED,
+      },
+    });
+
+    for (const user of [owner, sitterUser]) {
+      const response = await request(app.getHttpServer())
+        .patch(`/bookings/${booking.id}`)
+        .set(bearer(user))
+        .send({ status: 'CANCELLED' })
+        .expect(400);
+
+      expectMessage(response.body, 'cannot be cancelled after it starts');
+    }
+  });
+
   it('completes ended bookings automatically and leaves the others alone', async () => {
     const { owner, pet, profile, service } = await bookingScene();
     const now = DateTime.now();

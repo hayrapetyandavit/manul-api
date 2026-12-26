@@ -204,6 +204,16 @@ export class BookingsService {
           'Booking can be completed only after it ends',
         );
       }
+
+      if (
+        status === BookingStatus.CANCELLED &&
+        booking.status === BookingStatus.ACCEPTED &&
+        DateTime.now() >= DateTime.fromJSDate(booking.startTime)
+      ) {
+        throw new BadRequestException(
+          'Booking cannot be cancelled after it starts',
+        );
+      }
     }
 
     return this.prisma.booking.update({

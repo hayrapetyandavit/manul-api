@@ -348,4 +348,44 @@ describe('BookingsService', () => {
       service.update(5, 2, { status: BookingStatus.COMPLETED }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  describe('cancelling', () => {
+    const hour = 60 * 60 * 1000;
+    const bookingStartingIn = (offset: number, status: BookingStatus) => ({
+      id: 5,
+      ownerId: 1,
+      status,
+      startTime: new Date(Date.now() + offset),
+      endTime: new Date(Date.now() + offset + 2 * hour),
+      sitterProfile: { userId: 2 },
+    });
+
+    it.each([
+      ['owner', 1],
+      ['sitter', 2],
+    ])('stops the %s once an accepted visit has started', async (_, userId) => {
+      prisma.booking.findFirstOrThrow.mockResolvedValue(
+        bookingStartingIn(-hour, BookingStatus.ACCEPTED),
+      );
+
+      await expect(
+        service.update(5, userId, { status: BookingStatus.CANCELLED }),
+      ).rejects.toThrow('Booking cannot be cancelled after it starts');
+      expect(prisma.booking.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an accepted visit before it starts', hour, BookingStatus.ACCEPTED],
+      ['an unanswered request after its start', -hour, BookingStatus.PENDING],
+    ])('lets the owner cancel %s', async (_, offset, status) => {
+      prisma.booking.findFirstOrThrow.mockResolvedValue(
+        bookingStartingIn(offset, status),
+      );
+      prisma.booking.update.mockResolvedValue({ id: 5 });
+
+      await service.update(5, 1, { status: BookingStatus.CANCELLED });
+
+      expect(prisma.booking.update).toHaveBeenCalledTimes(1);
+    });
+  });
 });
