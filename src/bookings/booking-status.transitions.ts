@@ -18,6 +18,7 @@ export const allowedTransitions: Record<
   DECLINED: {},
   CANCELLED: {},
   COMPLETED: {},
+  EXPIRED: {},
 };
 
 /**

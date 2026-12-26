@@ -16,4 +16,13 @@ export class BookingsCron {
       this.logger.log(`Completed ${count} ended booking(s)`);
     }
   }
+
+  @Cron(CronExpression.EVERY_MINUTE, { name: 'bookings_expire_unanswered' })
+  async expireUnanswered() {
+    const count = await this.bookings.expireUnanswered();
+
+    if (count > 0) {
+      this.logger.log(`Expired ${count} unanswered request(s)`);
+    }
+  }
 }

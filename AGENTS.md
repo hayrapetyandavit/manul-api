@@ -125,12 +125,12 @@ docker-entrypoint.sh            # Applies migrations, then starts the API
 - Allowed booking flow:
 
 ```text
-PENDING → sitter: ACCEPTED | DECLINED; owner: CANCELLED
+PENDING → sitter: ACCEPTED | DECLINED (only before startTime); owner: CANCELLED; job: EXPIRED (from startTime)
 ACCEPTED → sitter: CANCELLED | COMPLETED; owner: CANCELLED (cancel only before startTime, complete only after endTime)
-DECLINED, CANCELLED, COMPLETED → terminal
+DECLINED, CANCELLED, COMPLETED, EXPIRED → terminal
 ```
 
-`BookingsCron` in `src/scheduler/` moves `ACCEPTED` bookings to `COMPLETED` every minute once `endTime` has passed. It is one conditional update, so it is safe on several instances. The sitter can still complete a booking by hand before the job reaches it.
+`BookingsCron` in `src/scheduler/` moves `ACCEPTED` bookings to `COMPLETED` every minute once `endTime` has passed, and `PENDING` requests to `EXPIRED` once `startTime` has passed. Each is one conditional update, so they are safe on several instances. The sitter can still complete a booking by hand before the job reaches it.
 
 Owner notes change only while `PENDING`. Sitter notes change only while `PENDING` or `ACCEPTED`. `PATCH /bookings/:id` accepts status and those notes only.
 
@@ -241,7 +241,7 @@ Routes below are the current controllers. Re-read the controller before adding o
 
 | Enum | Values |
 |---|---|
-| `BookingStatus` | `PENDING`, `ACCEPTED`, `DECLINED`, `CANCELLED`, `COMPLETED` |
+| `BookingStatus` | `PENDING`, `ACCEPTED`, `DECLINED`, `CANCELLED`, `COMPLETED`, `EXPIRED` |
 | `UserRole` | `USER`, `ADMIN` |
 | `PetType` | `DOG`, `CAT`, `BIRD`, `OTHER` |
 | `PetCoat` | `SHORT`, `MEDIUM`, `LONG` |

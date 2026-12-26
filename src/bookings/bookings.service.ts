@@ -214,6 +214,16 @@ export class BookingsService {
           'Booking cannot be cancelled after it starts',
         );
       }
+
+      if (
+        party === 'sitter' &&
+        booking.status === BookingStatus.PENDING &&
+        DateTime.now() >= DateTime.fromJSDate(booking.startTime)
+      ) {
+        throw new BadRequestException(
+          'Request cannot be answered after its start time',
+        );
+      }
     }
 
     return this.prisma.booking.update({
@@ -240,6 +250,19 @@ export class BookingsService {
         endTime: { lte: DateTime.now().toJSDate() },
       },
       data: { status: BookingStatus.COMPLETED },
+    });
+
+    return count;
+  }
+
+  /** Closes requests nobody answered in time. Safe to repeat, like `completeEnded`. */
+  async expireUnanswered() {
+    const { count } = await this.prisma.booking.updateMany({
+      where: {
+        status: BookingStatus.PENDING,
+        startTime: { lte: DateTime.now().toJSDate() },
+      },
+      data: { status: BookingStatus.EXPIRED },
     });
 
     return count;
