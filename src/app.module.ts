@@ -13,6 +13,7 @@ import { SittersModule } from './sitters/sitters.module';
 import { AvailabilityModule } from './availability/availability.module';
 import { ServiceTypesModule } from './service-types/service-types.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { OutboxModule, OutboxStorage } from '@nestjs/outbox';
 import { fromPrisma, PostgresOutboxStore } from '@nestjs/outbox/postgres';
@@ -34,7 +35,8 @@ import { PrismaService } from './prisma/prisma.service';
           lease: '30s',
           publishTimeout: '10s',
         },
-        retry: { attempts: 3, backoff: { delay: '10s', maxDelay: '5m' } },
+        // Long enough to ride out an email provider outage of several minutes.
+        retry: { attempts: 10, backoff: { delay: '10s', maxDelay: '5m' } },
       }),
     }),
     AuthModule,
@@ -45,6 +47,7 @@ import { PrismaService } from './prisma/prisma.service';
     ServiceTypesModule,
     AvailabilityModule,
     ReviewsModule,
+    NotificationsModule,
     SchedulerModule,
   ],
   controllers: [AppController],
