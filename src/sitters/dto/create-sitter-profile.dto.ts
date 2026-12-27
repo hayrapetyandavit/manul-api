@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -23,6 +24,10 @@ export class CreateSitterProfileDto {
   @IsString()
   @MaxLength(100)
   city?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  givesMedication?: boolean;
 
   @IsTimeZone()
   timezone: string;

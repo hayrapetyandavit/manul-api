@@ -4,6 +4,7 @@ import { Prisma } from 'generated/prisma/client';
 import { PetType } from 'generated/prisma/enums';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreatePetDto } from './dto/create-pet.dto';
+import { photoId } from 'src/photos/photo.select';
 import { PetsService } from './pets.service';
 
 describe('PetsService', () => {
@@ -55,6 +56,7 @@ describe('PetsService', () => {
 
     expect(prisma.pet.create).toHaveBeenCalledWith({
       data: { ...createDto, ownerId },
+      include: { photo: photoId },
     });
   });
 
@@ -65,7 +67,7 @@ describe('PetsService', () => {
     await expect(service.findOne(3, ownerId)).resolves.toBe(pet);
     expect(prisma.pet.findUnique).toHaveBeenCalledWith({
       where: { id: 3, ownerId },
-      include: { owner: true },
+      include: { owner: true, photo: photoId },
     });
   });
 
@@ -77,7 +79,7 @@ describe('PetsService', () => {
     );
     expect(prisma.pet.findUnique).toHaveBeenCalledWith({
       where: { id: 3, ownerId: otherUserId },
-      include: { owner: true },
+      include: { owner: true, photo: photoId },
     });
   });
 
@@ -91,6 +93,7 @@ describe('PetsService', () => {
     expect(prisma.pet.update).toHaveBeenCalledWith({
       where: { id: 3, ownerId },
       data: { name: 'Rexy' },
+      include: { photo: photoId },
     });
   });
 
@@ -105,6 +108,7 @@ describe('PetsService', () => {
     expect(prisma.pet.update).toHaveBeenCalledWith({
       where: { id: 3, ownerId: otherUserId },
       data: { name: 'Stolen' },
+      include: { photo: photoId },
     });
   });
 

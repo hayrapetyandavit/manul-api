@@ -9,6 +9,7 @@ describe('ReviewsController', () => {
   const reviewsService = {
     create: jest.fn(),
     findForUser: jest.fn(),
+    findForSitter: jest.fn(),
   };
   const user = { id: 1, email: 'owner@example.com' } as JwtUser;
 
@@ -40,5 +41,12 @@ describe('ReviewsController', () => {
     await expect(controller.findForUser(4)).resolves.toEqual(summary);
     expect(reviewsService.findForUser).toHaveBeenCalledWith(4);
     expect(reviewsService.findForUser).not.toHaveBeenCalledWith(user.id);
+  });
+
+  it('loads a sitter’s reviews', async () => {
+    reviewsService.findForSitter.mockResolvedValue({ reviews: [] });
+
+    await expect(controller.findForSitter(4)).resolves.toEqual({ reviews: [] });
+    expect(reviewsService.findForSitter).toHaveBeenCalledWith(4);
   });
 });

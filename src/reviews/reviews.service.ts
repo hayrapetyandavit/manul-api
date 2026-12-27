@@ -15,6 +15,7 @@ const reviewPublicSelect = {
 export type RatingSummary = {
   averageRating: number;
   reviewCount: number;
+  latestComment: string | null;
 };
 
 @Injectable()
@@ -72,10 +73,54 @@ export class ReviewsService {
       ],
     };
 
+    return this.summarize(where);
+  }
+
+  /** Reviews owners left after a visit with this sitter. Open to visitors. */
+  async findForSitter(userId: number) {
+    return this.summarize({
+      booking: { sitterProfile: { userId } },
+      NOT: { reviewerId: userId },
+    });
+  }
+
+  /**
+   * The totals of `findForSitter` and the newest comment, for many sitters in
+   * one query. Raw SQL because Prisma cannot group by a related record's column.
+   */
+  async summarizeSitters(userIds: number[]) {
+    if (userIds.length === 0) {
+      return new Map<number, RatingSummary>();
+    }
+
+    const rows = await this.prisma.$queryRaw<
+      (RatingSummary & { userId: number })[]
+    >`
+      SELECT sp."userId",
+             AVG(r."rating")::float8 AS "averageRating",
+             COUNT(*)::int AS "reviewCount",
+             (ARRAY_AGG(r."comment" ORDER BY r."createdAt" DESC)
+               FILTER (WHERE r."comment" <> ''))[1] AS "latestComment"
+      FROM "reviews" r
+      JOIN "bookings" b ON b."id" = r."bookingId"
+      JOIN "sitter_profiles" sp ON sp."id" = b."sitterProfileId"
+      WHERE sp."userId" = ANY(${userIds}) AND r."reviewerId" <> sp."userId"
+      GROUP BY sp."userId"
+    `;
+
+    return new Map<number, RatingSummary>(
+      rows.map(({ userId, ...summary }) => [userId, summary]),
+    );
+  }
+
+  private async summarize(where: Prisma.ReviewWhereInput) {
     const [reviews, aggregate] = await Promise.all([
       this.prisma.review.findMany({
         where,
-        select: reviewPublicSelect,
+        select: {
+          ...reviewPublicSelect,
+          booking: { select: { pet: { select: { name: true, breed: true } } } },
+        },
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.review.aggregate({
@@ -86,45 +131,12 @@ export class ReviewsService {
     ]);
 
     return {
-      reviews,
+      reviews: reviews.map(({ booking, ...review }) => ({
+        ...review,
+        pet: booking.pet,
+      })),
       averageRating: aggregate._avg.rating,
       reviewCount: aggregate._count,
     };
-  }
-
-  /**
-   * The same totals as `findForUser`, for many users in one query. Raw SQL
-   * because Prisma cannot group by a related record's column. The subject of a
-   * review is whichever booking party did not write it.
-   */
-  async summarizeForUsers(userIds: number[]) {
-    if (userIds.length === 0) {
-      return new Map<number, RatingSummary>();
-    }
-
-    const rows = await this.prisma.$queryRaw<
-      (RatingSummary & { userId: number })[]
-    >`
-      SELECT "userId",
-             AVG("rating")::float8 AS "averageRating",
-             COUNT(*)::int AS "reviewCount"
-      FROM (
-        SELECT r."rating",
-               CASE WHEN r."reviewerId" = b."ownerId"
-                    THEN sp."userId" ELSE b."ownerId" END AS "userId"
-        FROM "reviews" r
-        JOIN "bookings" b ON b."id" = r."bookingId"
-        JOIN "sitter_profiles" sp ON sp."id" = b."sitterProfileId"
-      ) AS received
-      WHERE "userId" = ANY(${userIds})
-      GROUP BY "userId"
-    `;
-
-    return new Map<number, RatingSummary>(
-      rows.map(({ userId, averageRating, reviewCount }) => [
-        userId,
-        { averageRating, reviewCount },
-      ]),
-    );
   }
 }

@@ -4,6 +4,7 @@ import {
   ownSitterServices,
   publicSitterServices,
 } from 'src/service-types/sitter-services.include';
+import { photoId, photoIds } from 'src/photos/photo.select';
 import { UsersService } from './users.service';
 
 describe('UsersService', () => {
@@ -40,8 +41,10 @@ describe('UsersService', () => {
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { email: 'a@b.c', deletedAt: null },
       include: {
-        pets: true,
-        sitterProfile: { include: { sitterServices: ownSitterServices } },
+        pets: { include: { photo: photoId } },
+        sitterProfile: {
+          include: { sitterServices: ownSitterServices, photos: photoIds },
+        },
       },
     });
   });
@@ -61,7 +64,9 @@ describe('UsersService', () => {
       expect.objectContaining({
         where: { id: 4, deletedAt: null, isActive: true },
         select: expect.objectContaining({
-          sitterProfile: { include: { sitterServices: publicSitterServices } },
+          sitterProfile: {
+            include: { sitterServices: publicSitterServices, photos: photoIds },
+          },
         }),
       }),
     );

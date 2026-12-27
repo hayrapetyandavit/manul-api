@@ -7,6 +7,7 @@ describe('SittersController', () => {
   let controller: SittersController;
   const sittersService = {
     findAll: jest.fn(),
+    findOne: jest.fn(),
     findProfile: jest.fn(),
     createProfile: jest.fn(),
     updateProfile: jest.fn(),
@@ -31,6 +32,15 @@ describe('SittersController', () => {
       controller.findAll(user, { city: 'Tbilisi' }),
     ).resolves.toEqual([{ id: 2 }]);
     expect(sittersService.findAll).toHaveBeenCalledWith(1, { city: 'Tbilisi' });
+  });
+
+  it('lists sitters for a visitor and loads one listing', async () => {
+    sittersService.findAll.mockResolvedValue([]);
+    sittersService.findOne.mockResolvedValue({ id: 2 });
+
+    await expect(controller.findAll(undefined, {})).resolves.toEqual([]);
+    expect(sittersService.findAll).toHaveBeenCalledWith(undefined, {});
+    await expect(controller.findOne(2)).resolves.toEqual({ id: 2 });
   });
 
   it('loads the current user’s profile', async () => {

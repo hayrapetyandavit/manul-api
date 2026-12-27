@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from 'generated/prisma/client';
 import { AvailabilityService } from 'src/availability/availability.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ReviewsService } from 'src/reviews/reviews.service';
@@ -8,7 +9,26 @@ import {
 } from 'src/service-types/sitter-services.include';
 import { CreateSitterProfileDto } from './dto/create-sitter-profile.dto';
 import { SearchSittersDto } from './dto/search-sitters.dto';
+import { photoIds } from 'src/photos/photo.select';
 import { UpdateSitterProfileDto } from './dto/update-sitter-profile.dto';
+
+const ownSitterProfile = {
+  sitterServices: ownSitterServices,
+  photos: photoIds,
+} satisfies Prisma.SitterProfileInclude;
+
+/** Shown to anyone, signed in or not. */
+const publicSitter = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  picture: true,
+  sitterProfile: {
+    include: { sitterServices: publicSitterServices, photos: photoIds },
+  },
+} satisfies Prisma.UserSelect;
+
+type VisitCounts = { completedVisits: number; repeatOwners: number };
 
 @Injectable()
 export class SittersService {
@@ -22,7 +42,7 @@ export class SittersService {
    * With visit times, each sitter lists only the services that can take the
    * whole visit, and sitters with none are left out.
    */
-  async findAll(userId: number, query: SearchSittersDto = {}) {
+  async findAll(userId: number | undefined, query: SearchSittersDto = {}) {
     const { city, startTime, endTime } = query;
     const sitters = await this.prisma.user.findMany({
       where: {
@@ -33,13 +53,7 @@ export class SittersService {
           ? { city: { contains: city, mode: 'insensitive' } }
           : { isNot: null },
       },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        picture: true,
-        sitterProfile: { include: { sitterServices: publicSitterServices } },
-      },
+      select: publicSitter,
     });
 
     const matches =
@@ -51,21 +65,27 @@ export class SittersService {
           )
         : sitters;
 
-    const ratings = await this.reviews.summarizeForUsers(
-      matches.map((sitter) => sitter.id),
-    );
+    return this.addTrackRecords(matches);
+  }
 
-    return matches.map((sitter) => ({
-      ...sitter,
-      averageRating: ratings.get(sitter.id)?.averageRating ?? null,
-      reviewCount: ratings.get(sitter.id)?.reviewCount ?? 0,
-    }));
+  async findOne(userId: number) {
+    const sitter = await this.prisma.user.findUniqueOrThrow({
+      where: {
+        id: userId,
+        deletedAt: null,
+        isActive: true,
+        sitterProfile: { isNot: null },
+      },
+      select: publicSitter,
+    });
+    const [listing] = await this.addTrackRecords([sitter]);
+    return listing;
   }
 
   async findProfile(userId: number) {
     return this.prisma.sitterProfile.findUniqueOrThrow({
       where: { userId },
-      include: { sitterServices: ownSitterServices },
+      include: ownSitterProfile,
     });
   }
 
@@ -77,8 +97,9 @@ export class SittersService {
         experienceYears: dto.experienceYears,
         timezone: dto.timezone,
         city: dto.city,
+        givesMedication: dto.givesMedication,
       },
-      include: { sitterServices: ownSitterServices },
+      include: ownSitterProfile,
     });
   }
 
@@ -86,7 +107,7 @@ export class SittersService {
     return this.prisma.sitterProfile.update({
       where: { userId },
       data: dto,
-      include: { sitterServices: ownSitterServices },
+      include: ownSitterProfile,
     });
   }
 
@@ -94,6 +115,52 @@ export class SittersService {
     return this.prisma.sitterProfile.delete({
       where: { userId },
     });
+  }
+
+  private async addTrackRecords<
+    T extends { id: number; lastName?: string | null },
+  >(sitters: T[]) {
+    const ids = sitters.map((sitter) => sitter.id);
+    const [reviews, visits] = await Promise.all([
+      this.reviews.summarizeSitters(ids),
+      this.countVisits(ids),
+    ]);
+
+    return sitters.map((sitter) => ({
+      ...sitter,
+      // Listings are open to visitors, so the surname stays an initial.
+      lastName: sitter.lastName?.trim().charAt(0) || null,
+      averageRating: reviews.get(sitter.id)?.averageRating ?? null,
+      reviewCount: reviews.get(sitter.id)?.reviewCount ?? 0,
+      latestComment: reviews.get(sitter.id)?.latestComment ?? null,
+      completedVisits: visits.get(sitter.id)?.completedVisits ?? 0,
+      repeatOwners: visits.get(sitter.id)?.repeatOwners ?? 0,
+    }));
+  }
+
+  /** Raw SQL because Prisma cannot count groups per sitter. */
+  private async countVisits(userIds: number[]) {
+    if (userIds.length === 0) return new Map<number, VisitCounts>();
+
+    const rows = await this.prisma.$queryRaw<
+      (VisitCounts & { userId: number })[]
+    >`
+      SELECT "userId",
+             SUM("visits")::int AS "completedVisits",
+             (COUNT(*) FILTER (WHERE "visits" > 1))::int AS "repeatOwners"
+      FROM (
+        SELECT sp."userId", b."ownerId", COUNT(*) AS "visits"
+        FROM "bookings" b
+        JOIN "sitter_profiles" sp ON sp."id" = b."sitterProfileId"
+        WHERE b."status" = 'COMPLETED' AND sp."userId" = ANY(${userIds})
+        GROUP BY sp."userId", b."ownerId"
+      ) AS owners
+      GROUP BY "userId"
+    `;
+
+    return new Map<number, VisitCounts>(
+      rows.map(({ userId, ...counts }) => [userId, counts]),
+    );
   }
 
   private async keepAvailable<

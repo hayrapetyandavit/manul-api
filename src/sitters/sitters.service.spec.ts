@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from 'generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { AvailabilityService } from 'src/availability/availability.service';
+import { photoIds } from 'src/photos/photo.select';
 import { ReviewsService } from 'src/reviews/reviews.service';
 import {
   ownSitterServices,
@@ -13,7 +14,8 @@ import { SittersService } from './sitters.service';
 describe('SittersService', () => {
   let service: SittersService;
   let prisma: {
-    user: { findMany: jest.Mock };
+    $queryRaw: jest.Mock;
+    user: { findMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     sitterProfile: {
       findUniqueOrThrow: jest.Mock;
       create: jest.Mock;
@@ -23,7 +25,7 @@ describe('SittersService', () => {
   };
 
   let availability: { findFreeProfiles: jest.Mock };
-  let reviews: { summarizeForUsers: jest.Mock };
+  let reviews: { summarizeSitters: jest.Mock };
 
   const userId = 1;
   const otherUserId = 2;
@@ -37,7 +39,8 @@ describe('SittersService', () => {
 
   beforeEach(async () => {
     prisma = {
-      user: { findMany: jest.fn() },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      user: { findMany: jest.fn(), findUniqueOrThrow: jest.fn() },
       sitterProfile: {
         findUniqueOrThrow: jest.fn(),
         create: jest.fn(),
@@ -47,7 +50,7 @@ describe('SittersService', () => {
     };
 
     availability = { findFreeProfiles: jest.fn() };
-    reviews = { summarizeForUsers: jest.fn().mockResolvedValue(new Map()) };
+    reviews = { summarizeSitters: jest.fn().mockResolvedValue(new Map()) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -78,22 +81,48 @@ describe('SittersService', () => {
         firstName: true,
         lastName: true,
         picture: true,
-        sitterProfile: { include: { sitterServices: publicSitterServices } },
+        sitterProfile: {
+          include: { sitterServices: publicSitterServices, photos: photoIds },
+        },
       },
     });
   });
 
-  it('adds ratings and skips the availability lookup without visit times', async () => {
-    prisma.user.findMany.mockResolvedValue([{ id: 2 }, { id: 3 }]);
-    reviews.summarizeForUsers.mockResolvedValue(
-      new Map([[2, { averageRating: 4.5, reviewCount: 2 }]]),
+  it('adds the track record and skips the availability lookup without visit times', async () => {
+    prisma.user.findMany.mockResolvedValue([
+      { id: 2, lastName: 'Sarkisyan' },
+      { id: 3, lastName: null },
+    ]);
+    prisma.$queryRaw.mockResolvedValue([
+      { userId: 2, completedVisits: 5, repeatOwners: 1 },
+    ]);
+    reviews.summarizeSitters.mockResolvedValue(
+      new Map([
+        [2, { averageRating: 4.5, reviewCount: 2, latestComment: 'Kind' }],
+      ]),
     );
 
     await expect(service.findAll(userId, { city: 'tbi' })).resolves.toEqual([
-      { id: 2, averageRating: 4.5, reviewCount: 2 },
-      { id: 3, averageRating: null, reviewCount: 0 },
+      {
+        id: 2,
+        lastName: 'S',
+        averageRating: 4.5,
+        reviewCount: 2,
+        latestComment: 'Kind',
+        completedVisits: 5,
+        repeatOwners: 1,
+      },
+      {
+        id: 3,
+        lastName: null,
+        averageRating: null,
+        reviewCount: 0,
+        latestComment: null,
+        completedVisits: 0,
+        repeatOwners: 0,
+      },
     ]);
-    expect(reviews.summarizeForUsers).toHaveBeenCalledTimes(1);
+    expect(reviews.summarizeSitters).toHaveBeenCalledTimes(1);
     expect(availability.findFreeProfiles).not.toHaveBeenCalled();
     expect(prisma.user.findMany.mock.calls[0][0].where.sitterProfile).toEqual({
       city: { contains: 'tbi', mode: 'insensitive' },
@@ -126,6 +155,22 @@ describe('SittersService', () => {
     ]);
   });
 
+  it('loads one active sitter and hides users who do not sit', async () => {
+    prisma.user.findUniqueOrThrow.mockResolvedValue({ id: 2, lastName: 'Hay' });
+
+    await expect(service.findOne(2)).resolves.toMatchObject({
+      id: 2,
+      lastName: 'H',
+      reviewCount: 0,
+    });
+    expect(prisma.user.findUniqueOrThrow.mock.calls[0][0].where).toEqual({
+      id: 2,
+      deletedAt: null,
+      isActive: true,
+      sitterProfile: { isNot: null },
+    });
+  });
+
   it('loads the caller’s profile and not another user’s', async () => {
     const profile = { id: 10, userId, description: 'Walks' };
     prisma.sitterProfile.findUniqueOrThrow.mockResolvedValue(profile);
@@ -133,7 +178,7 @@ describe('SittersService', () => {
     await expect(service.findProfile(userId)).resolves.toBe(profile);
     expect(prisma.sitterProfile.findUniqueOrThrow).toHaveBeenCalledWith({
       where: { userId },
-      include: { sitterServices: ownSitterServices },
+      include: { sitterServices: ownSitterServices, photos: photoIds },
     });
 
     prisma.sitterProfile.findUniqueOrThrow.mockRejectedValue(missingRecord());
@@ -142,7 +187,7 @@ describe('SittersService', () => {
     });
     expect(prisma.sitterProfile.findUniqueOrThrow).toHaveBeenLastCalledWith({
       where: { userId: otherUserId },
-      include: { sitterServices: ownSitterServices },
+      include: { sitterServices: ownSitterServices, photos: photoIds },
     });
   });
 
@@ -163,7 +208,7 @@ describe('SittersService', () => {
         experienceYears: 3,
         timezone: 'Asia/Tbilisi',
       },
-      include: { sitterServices: ownSitterServices },
+      include: { sitterServices: ownSitterServices, photos: photoIds },
     });
   });
 
@@ -181,7 +226,7 @@ describe('SittersService', () => {
     expect(prisma.sitterProfile.update).toHaveBeenCalledWith({
       where: { userId },
       data: { description: 'Daycare' },
-      include: { sitterServices: ownSitterServices },
+      include: { sitterServices: ownSitterServices, photos: photoIds },
     });
   });
 
@@ -196,7 +241,7 @@ describe('SittersService', () => {
     expect(prisma.sitterProfile.update).toHaveBeenCalledWith({
       where: { userId: otherUserId },
       data: { description: 'Stolen' },
-      include: { sitterServices: ownSitterServices },
+      include: { sitterServices: ownSitterServices, photos: photoIds },
     });
   });
 

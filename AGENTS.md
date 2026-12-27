@@ -43,6 +43,7 @@ src/
   availability/                 # Weekly hours, overrides, and the availability check
   bookings/                     # Booking create/list/update and status transitions
   reviews/                      # Reviews for completed bookings
+  photos/                       # Pet and sitter photos: upload, remove, serve
   common/
     middleware/                 # HTTP request logging
     validators/                 # Custom class-validator constraints
@@ -107,6 +108,9 @@ docker-entrypoint.sh            # Applies migrations, then starts the API
 - Free time is calculated when it is read. It is not stored. Targeted booking create checks it through `AvailabilityService.assertAvailable` before the overlap check.
 - Bookings of an overnight type cost the service price per night, counted as midnights in the sitter's timezone (at least one). Other services cost the service price once. The rule lives in `src/bookings/booking-price.ts`; the portal previews the same total.
 - `Booking.price` and `Pet.weightKg` are `Decimal`. Do not assume they serialize as plain numbers.
+- Photos are stored in the `photos` table, so every instance serves them and database backups include them. A pet has at most one and a sitter profile at most eight. Never select `Photo.data` in lists: include `photoId` or `photoIds` from `src/photos/photo.select.ts`.
+- The API does not resize photos. It accepts JPEG, PNG and WebP up to 3 MB, checked by content. The portal shrinks them and drops location data before upload.
+- `completedVisits` and `repeatOwners` on sitter listings are counted from `COMPLETED` bookings when read.
 - `User` deletion is a soft delete: `UsersService.remove` sets `isActive: false` and `deletedAt`. List queries that mean "active users" filter `deletedAt: null`.
 
 **Changing service types:**
@@ -166,7 +170,9 @@ Sitter booking lookups go through `sitterProfile.userId`, not `sitterProfileId`.
 
 ### 5. Auth
 
-Public routes are `GET /`, `GET /auth/google`, and `GET /auth/google/redirect`. Every other controller route requires `Authorization: Bearer <jwt>`.
+Public routes are marked in the table under "HTTP surface": sign-in, and what a visitor needs to look for a sitter. Every other controller route requires `Authorization: Bearer <jwt>`.
+
+Public routes must not return emails, pet profiles, owners, or a sitter's full surname. `GET /sitters` uses `OptionalJwtAuthGuard`: no token means a visitor, and an invalid token is still 401.
 
 1. `GET /auth/google` starts the Google consent flow.
 2. Google calls `GET /auth/google/redirect`.
@@ -228,14 +234,18 @@ Routes below are the current controllers. Re-read the controller before adding o
 | App | `GET /` | Public |
 | Auth | `GET /auth/google`, `GET /auth/google/redirect` | Public |
 | Users | `GET /users/me`, `PATCH /users/me`, `DELETE /users/me`, `GET /users/:id` | JWT |
-| Pets | `POST /pets`, `GET /pets/:id`, `PATCH /pets/:id`, `DELETE /pets/:id` | JWT |
-| Sitters | `GET /sitters` (optional `city`, `startTime` + `endTime`), `GET/POST/PATCH/DELETE /sitters/profile` | JWT |
+| Pets | `POST /pets`, `GET /pets/:id`, `PATCH /pets/:id`, `DELETE /pets/:id`, `PUT/DELETE /pets/:id/photo` | JWT |
+| Photos | `GET /photos/:id` | Public |
+| Sitters | `GET /sitters` (optional `city`, `startTime` + `endTime`; leaves out a signed-in caller), `GET /sitters/by-user/:userId` | Public |
+| Sitters | `GET/POST/PATCH/DELETE /sitters/profile`, `POST /sitters/profile/photos`, `DELETE /sitters/profile/photos/:id` | JWT |
 | Sitter services | `GET/POST /sitters/services`, `GET/PATCH/DELETE /sitters/services/:id` | JWT |
-| Service types | `GET /service-types` (active only) | JWT |
+| Service types | `GET /service-types` (active only) | Public |
 | Service types | `GET /service-types/all`, `POST /service-types`, `PATCH /service-types/:code` | JWT, admin |
-| Sitter availability | `GET/PUT /sitters/availability/weekly-hours`, `GET/POST /sitters/availability/overrides`, `DELETE /sitters/availability/overrides/:id`, `GET /sitters/:sitterProfileId/availability` | JWT |
+| Sitter availability | `GET/PUT /sitters/availability/weekly-hours`, `GET/POST /sitters/availability/overrides`, `DELETE /sitters/availability/overrides/:id` | JWT |
+| Sitter availability | `GET /sitters/:sitterProfileId/availability` | Public |
 | Bookings | `POST /bookings`, `GET /bookings`, `PATCH /bookings/:id` | JWT |
 | Reviews | `POST /reviews`, `GET /reviews/user/:userId` | JWT |
+| Reviews | `GET /reviews/sitter/:userId` (written by owners about their sitting) | Public |
 
 ## Domain enums
 

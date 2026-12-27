@@ -101,7 +101,7 @@ describe('Bookings (e2e)', () => {
     expect(response.body.sitterProfile).toEqual({
       id: profile.id,
       userId: sitterUser.id,
-      user: { firstName: 'Test', lastName: 'User' },
+      user: { firstName: 'Test', lastName: 'User', picture: null },
     });
   });
 

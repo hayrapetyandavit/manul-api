@@ -11,6 +11,7 @@ import {
   BookingParty,
   validateStatusTransition,
 } from './booking-status.transitions';
+import { photoId } from 'src/photos/photo.select';
 import { bookingPrice } from './booking-price';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { DateTime } from 'luxon';
@@ -22,13 +23,14 @@ import {
 @Injectable()
 export class BookingsService {
   private readonly bookingInclude = {
-    pet: true,
+    pet: { include: { photo: photoId } },
     sitterService: { include: { serviceType: true } },
     owner: {
       select: {
         id: true,
         firstName: true,
         lastName: true,
+        picture: true,
         email: true,
       },
     },
@@ -36,7 +38,7 @@ export class BookingsService {
       select: {
         id: true,
         userId: true,
-        user: { select: { firstName: true, lastName: true } },
+        user: { select: { firstName: true, lastName: true, picture: true } },
       },
     },
   } satisfies Prisma.BookingInclude;

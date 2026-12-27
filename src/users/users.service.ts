@@ -4,6 +4,7 @@ import {
   ownSitterServices,
   publicSitterServices,
 } from 'src/service-types/sitter-services.include';
+import { photoId, photoIds } from 'src/photos/photo.select';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
@@ -14,8 +15,10 @@ export class UsersService {
     return this.prisma.user.findUnique({
       where: { email, deletedAt: null },
       include: {
-        pets: true,
-        sitterProfile: { include: { sitterServices: ownSitterServices } },
+        pets: { include: { photo: photoId } },
+        sitterProfile: {
+          include: { sitterServices: ownSitterServices, photos: photoIds },
+        },
       },
     });
   }
@@ -28,7 +31,9 @@ export class UsersService {
         firstName: true,
         lastName: true,
         picture: true,
-        sitterProfile: { include: { sitterServices: publicSitterServices } },
+        sitterProfile: {
+          include: { sitterServices: publicSitterServices, photos: photoIds },
+        },
       },
     });
   }

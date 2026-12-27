@@ -314,16 +314,15 @@ describe('Sitters (e2e)', () => {
       await review(caller.id, pet.id, mine, caller.id, 4);
       // Written by the sitter, so it is not about them.
       await review(caller.id, pet.id, mine, sitter.id, 1);
-      // Received as a pet owner.
+      // Received as a pet owner, so it says nothing about their sitting.
       await review(sitter.id, sitterPet.id, other, caller.id, 2);
 
       const [listed] = await search(caller, {});
       const reviews = await request(app.getHttpServer())
-        .get(`/reviews/user/${sitter.id}`)
-        .set(bearer(caller))
+        .get(`/reviews/sitter/${sitter.id}`)
         .expect(200);
 
-      expect(listed.reviewCount).toBe(3);
+      expect(listed.reviewCount).toBe(2);
       expect(listed.reviewCount).toBe(reviews.body.reviewCount);
       expect(listed.averageRating).toBeCloseTo(reviews.body.averageRating);
     });

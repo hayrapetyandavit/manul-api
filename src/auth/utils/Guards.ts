@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import type { Request } from 'express';
 import { UserRole } from 'generated/prisma/client';
 import { JwtUser } from '../types/jwt-payload.type';
 
@@ -15,6 +16,15 @@ export class GoogleAuthGuard extends AuthGuard('google') {
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {}
+
+/** Lets visitors through without a user. A token that is sent must still be valid. */
+@Injectable()
+export class OptionalJwtAuthGuard extends JwtAuthGuard {
+  canActivate(context: ExecutionContext) {
+    const { headers } = context.switchToHttp().getRequest<Request>();
+    return headers.authorization ? super.canActivate(context) : true;
+  }
+}
 
 /** Use after JwtAuthGuard, which loads the role from the database on every request. */
 @Injectable()

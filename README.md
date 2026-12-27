@@ -63,17 +63,18 @@ Railway builds the `Dockerfile` at the repository root. On start, `docker-entryp
 
 ## API Overview
 
-All routes except `/auth/*` require a `Bearer <JWT>` token.
+Most routes require a `Bearer <JWT>` token. Signing in, browsing sitters and loading photos do not; `AGENTS.md` lists which routes are public.
 
 | Resource | Endpoints |
 |---|---|
 | Auth | `GET /auth/google`, `GET /auth/google/redirect` |
-| Sitters | `GET /sitters` (optional `city`, `startTime` + `endTime`), `GET/POST/PATCH/DELETE /sitters/profile` |
+| Sitters | `GET /sitters` (optional `city`, `startTime` + `endTime`), `GET /sitters/by-user/:userId`, `GET/POST/PATCH/DELETE /sitters/profile`, `POST/DELETE /sitters/profile/photos` |
 | Sitter Services | `POST/PATCH/DELETE /sitters/services` |
 | Service Types | `GET /service-types`; admins: `GET /service-types/all`, `POST /service-types`, `PATCH /service-types/:code` |
 | Bookings | `POST /bookings`, `GET /bookings`, `PATCH /bookings/:id` |
-| Pets | `GET/POST/PATCH/DELETE /pets` |
-| Reviews | `POST /reviews`, `GET /reviews/user/:userId` |
+| Pets | `GET/POST/PATCH/DELETE /pets`, `PUT/DELETE /pets/:id/photo` |
+| Photos | `GET /photos/:id` |
+| Reviews | `POST /reviews`, `GET /reviews/user/:userId`, `GET /reviews/sitter/:userId` |
 
 ## Administrators
 
