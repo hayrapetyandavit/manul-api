@@ -155,6 +155,7 @@ Owner notes change only while `PENDING`. Sitter notes change only while `PENDING
 ### 4. Module organization
 
 - Co-locate `*.module.ts`, `*.service.ts`, `*.controller.ts`, `*.spec.ts`, and `dto/` inside the feature directory.
+- Each module has a `README.md` with its routes, rules, and data. Update it when you change them.
 - Sitters are profiles on `SittersController` and services on `SitterServicesController`. Availability is its own module: `AvailabilityController` stays on `@Controller('sitters')`, and `AvailabilityModule` exports `AvailabilityService` for bookings.
 - Apply `@UseGuards(JwtAuthGuard)` at the controller class when every route is protected.
 - Inject the caller with `@CurrentUser() user: JwtUser`.

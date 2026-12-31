@@ -76,6 +76,24 @@ Most routes require a `Bearer <JWT>` token. Signing in, browsing sitters and loa
 | Photos | `GET /photos/:id` |
 | Reviews | `POST /reviews`, `GET /reviews/user/:userId`, `GET /reviews/sitter/:userId` |
 
+## Modules
+
+Each module has a README with its routes, rules and data.
+
+| Module | Covers |
+|---|---|
+| [auth](src/auth/README.md) | Google sign-in, JWTs and guards |
+| [users](src/users/README.md) | Accounts and user profiles |
+| [pets](src/pets/README.md) | Owners' pets |
+| [photos](src/photos/README.md) | Pet and sitter pictures |
+| [sitters](src/sitters/README.md) | Sitter profiles, services and search |
+| [service-types](src/service-types/README.md) | Services sitters can offer |
+| [availability](src/availability/README.md) | Working hours and free time |
+| [bookings](src/bookings/README.md) | Requests, prices and statuses |
+| [reviews](src/reviews/README.md) | Ratings after a booking |
+| [scheduler](src/scheduler/README.md) | Timed jobs |
+| [prisma](src/prisma/README.md) | Database access and error mapping |
+
 ## Administrators
 
 Administrators manage the sitter service types. No API route changes a role, so grant it in the database:
