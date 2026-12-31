@@ -17,6 +17,7 @@ export class PetsService {
     return this.prisma.pet.create({
       data: {
         ...createPetDto,
+        birthDate: new Date(createPetDto.birthDate),
         ownerId,
       },
       include: { photo: photoId },
@@ -37,9 +38,14 @@ export class PetsService {
   }
 
   async update(id: number, ownerId: number, updatePetDto: UpdatePetDto) {
+    const { birthDate, ...changes } = updatePetDto;
+
     return this.prisma.pet.update({
       where: { id, ownerId },
-      data: updatePetDto,
+      data: {
+        ...changes,
+        ...(birthDate !== undefined && { birthDate: new Date(birthDate) }),
+      },
       include: { photo: photoId },
     });
   }

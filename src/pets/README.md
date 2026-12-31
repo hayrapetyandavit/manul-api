@@ -21,7 +21,7 @@ There is no list route: `GET /users/me` returns the caller's pets. Pet photos ar
 |---|---|
 | `name`, `breed` | Required, up to 100 characters |
 | `type` | `DOG`, `CAT`, `BIRD`, `OTHER` |
-| `birthDate` | Required, full ISO date and time (see "Known limitations"). Only the date is stored |
+| `birthDate` | Required ISO date, such as `2020-01-15`; a time is accepted too. Only the date is stored |
 | `coat` | `SHORT`, `MEDIUM`, `LONG` |
 | `weightKg` | Required, 0 or more, up to 2 decimal places. Returned as a string |
 | `generalHealth` | `HEALTHY`, `NORMAL`, `NEEDS_ADDITIONAL_CARE` |
@@ -36,10 +36,6 @@ There is no list route: `GET /users/me` returns the caller's pets. Pet photos ar
 - A pet with any booking, whatever its status, cannot be deleted (409).
 - `type` decides which sitter services can be booked for the pet.
 - Both parties to a booking see the whole pet record, including the vet's details.
-
-## Known limitations
-
-- A date without a time, such as `2020-01-15`, passes validation but fails with 500. Send `2020-01-15T00:00:00.000Z`.
 
 ## Related
 

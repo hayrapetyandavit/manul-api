@@ -1,5 +1,6 @@
 import { PetType } from '../../../generated/prisma/client';
 import {
+  ArrayNotEmpty,
   IsArray,
   IsEnum,
   IsInt,
@@ -18,8 +19,8 @@ export class CreateSitterServiceDto {
   type: string;
 
   @IsArray()
+  @ArrayNotEmpty()
   @IsEnum(PetType, { each: true })
-  @IsNotEmpty()
   petTypes: PetType[];
 
   @IsPositive()

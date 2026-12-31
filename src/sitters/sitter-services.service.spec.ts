@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from 'generated/prisma/client';
 import { PetType } from 'generated/prisma/enums';
@@ -90,10 +90,12 @@ describe('SitterServicesService', () => {
     });
   });
 
-  it('returns nothing when the service belongs to another sitter', async () => {
+  it('answers 404 when the service belongs to another sitter', async () => {
     prisma.sitterService.findUnique.mockResolvedValue(null);
 
-    await expect(service.findOneByUser(4, otherUserId)).resolves.toBeNull();
+    await expect(service.findOneByUser(4, otherUserId)).rejects.toThrow(
+      new NotFoundException('Sitter service #4 not found'),
+    );
     expect(prisma.sitterService.findUnique).toHaveBeenCalledWith({
       where: { id: 4, ...ownedBy(otherUserId) },
       ...ownSitterServices,

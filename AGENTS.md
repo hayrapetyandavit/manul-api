@@ -146,7 +146,7 @@ Owner notes change only while `PENDING`. Sitter notes change only while `PENDING
 
 - Put `class-validator` decorators on DTOs.
 - The global pipe already whitelists, transforms, and rejects unknown properties. Do not weaken it.
-- Update DTOs use `PartialType()` from `@nestjs/mapped-types` when the update is a partial create payload (`UpdatePetDto`). Add extra fields explicitly when the update is not a subset of create (`UpdateBookingDto`).
+- Update DTOs use `PartialType()` from `@nestjs/mapped-types` when the update is a partial create payload (`UpdatePetDto`). Pass `{ skipNullProperties: false }`, or `null` also passes for required columns. Add extra fields explicitly when the update is not a subset of create (`UpdateBookingDto`).
 - Custom constraints belong in `src/common/validators/`.
 - Validate incoming data before it reaches Prisma.
 - Never rely on TypeScript types alone for runtime validation.

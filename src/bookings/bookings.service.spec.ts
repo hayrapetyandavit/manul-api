@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { BookingStatus, PetType } from 'generated/prisma/enums';
 import { Outbox } from '@nestjs/outbox';
@@ -43,7 +47,7 @@ describe('BookingsService', () => {
         create: jest.fn(),
         update: jest.fn(),
       },
-      $queryRaw: jest.fn().mockResolvedValue([]),
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 20 }]),
       $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
     };
     outbox = { add: jest.fn().mockResolvedValue({}), notify: jest.fn() };
@@ -59,6 +63,21 @@ describe('BookingsService', () => {
     }).compile();
 
     service = module.get(BookingsService);
+  });
+
+  it('does not book a sitter whose profile was just deleted', async () => {
+    prisma.pet.findUniqueOrThrow.mockResolvedValue({ type: PetType.DOG });
+    prisma.sitterService.findFirstOrThrow.mockResolvedValue({
+      price: 40,
+      serviceType: { overnight: false },
+      sitterProfile: { timezone: 'UTC' },
+    });
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    await expect(service.create(1, createDto)).rejects.toThrow(
+      new NotFoundException('Sitter not found'),
+    );
+    expect(prisma.booking.create).not.toHaveBeenCalled();
   });
 
   it('copies the service price and rejects overlapping sitter times', async () => {

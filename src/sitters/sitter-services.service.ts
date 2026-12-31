@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ownSitterServices } from 'src/service-types/sitter-services.include';
 import { CreateSitterServiceDto } from './dto/create-sitter-service.dto';
@@ -20,7 +24,7 @@ export class SitterServicesService {
   }
 
   async findOneByUser(id: number, userId: number) {
-    return this.prisma.sitterService.findUnique({
+    const service = await this.prisma.sitterService.findUnique({
       where: {
         id,
         sitterProfile: {
@@ -29,6 +33,12 @@ export class SitterServicesService {
       },
       ...ownSitterServices,
     });
+
+    if (!service) {
+      throw new NotFoundException(`Sitter service #${id} not found`);
+    }
+
+    return service;
   }
 
   async create(userId: number, dto: CreateSitterServiceDto) {

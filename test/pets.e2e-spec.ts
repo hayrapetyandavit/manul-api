@@ -64,6 +64,40 @@ describe('Pets (e2e)', () => {
       .expect(404);
   });
 
+  it('accepts a birth date without a time', async () => {
+    const auth = bearer(await createUser(prisma));
+
+    const created = await request(app.getHttpServer())
+      .post('/pets')
+      .set(auth)
+      .send({ ...petBody, birthDate: '2020-01-15' })
+      .expect(201);
+    expect(created.body.birthDate).toBe('2020-01-15T00:00:00.000Z');
+
+    const updated = await request(app.getHttpServer())
+      .patch(`/pets/${created.body.id}`)
+      .set(auth)
+      .send({ birthDate: '2021-02-03' })
+      .expect(200);
+    expect(updated.body.birthDate).toBe('2021-02-03T00:00:00.000Z');
+  });
+
+  it('rejects null for required fields and clears optional ones', async () => {
+    const owner = await createUser(prisma);
+    const pet = await createPet(prisma, owner.id);
+    const patch = (body: object) =>
+      request(app.getHttpServer())
+        .patch(`/pets/${pet.id}`)
+        .set(bearer(owner))
+        .send(body);
+
+    for (const field of Object.keys(petBody)) {
+      const response = await patch({ [field]: null }).expect(400);
+      expectMessage(response.body, field);
+    }
+    await patch({ description: null, vetName: null }).expect(200);
+  });
+
   it('keeps a pet that has bookings', async () => {
     const owner = await createUser(prisma);
     const pet = await createPet(prisma, owner.id);

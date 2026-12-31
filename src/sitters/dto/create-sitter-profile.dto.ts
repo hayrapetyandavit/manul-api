@@ -7,6 +7,7 @@ import {
   IsTimeZone,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateSitterProfileDto {
@@ -25,7 +26,8 @@ export class CreateSitterProfileDto {
   @MaxLength(100)
   city?: string;
 
-  @IsOptional()
+  // Not @IsOptional(): the column is required, so null must be rejected.
+  @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   givesMedication?: boolean;
 

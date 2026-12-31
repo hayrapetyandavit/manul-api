@@ -51,6 +51,8 @@ A user has at most one profile; creating a second gets 409.
 | `city` | Optional, up to 100 characters |
 | `givesMedication` | Optional, default `false` |
 
+Deleting a profile also deletes its services, working hours and photos. It is refused with 409 while the profile has a `PENDING` or `ACCEPTED` booking: the sitter must decline, cancel or complete those first.
+
 ## Services
 
 A profile has at most one service per type; a duplicate gets 409.
@@ -58,7 +60,7 @@ A profile has at most one service per type; a duplicate gets 409.
 | Field | Rule |
 |---|---|
 | `type` | Code of an active [service type](../service-types/README.md); otherwise 400 |
-| `petTypes` | List of `PetType` values the sitter accepts |
+| `petTypes` | `PetType` values the sitter accepts, at least one |
 | `price` | Above 0. Per night for overnight types, otherwise per booking. Returned as a string |
 | `durationMin` | Optional whole number, 15 or more. Informational: bookings do not enforce it |
 | `description` | Optional, up to 500 characters |
@@ -69,10 +71,7 @@ A profile has at most one service per type; a duplicate gets 409.
 
 ## Known limitations
 
-- Deleting a profile that still has services fails with 500. Delete the services first.
-- Deleting a profile detaches its bookings, open ones included: the sitter can no longer see or answer them, and reviews of the sitter are no longer linked to them.
-- `GET /sitters/services/:id` returns 200 with an empty body, not 404, when the service is missing or belongs to someone else.
-- `petTypes: []` is accepted, but such a service cannot be booked.
+- Deleting a profile detaches its closed bookings: the sitter can no longer see them, and reviews of the sitter are no longer linked to them.
 
 ## Related
 
