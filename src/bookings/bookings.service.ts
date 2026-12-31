@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { Outbox } from '@nestjs/outbox';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -98,7 +99,14 @@ export class BookingsService {
       if (sitterProfileId) {
         // Requests for the same sitter wait here, so each one sees the bookings
         // committed before it. Prisma Client has no row lock of its own.
-        await tx.$queryRaw`SELECT "id" FROM "sitter_profiles" WHERE "id" = ${sitterProfileId} FOR UPDATE`;
+        const [profile] = await tx.$queryRaw<
+          { id: number }[]
+        >`SELECT "id" FROM "sitter_profiles" WHERE "id" = ${sitterProfileId} FOR UPDATE`;
+
+        // The sitter may have deleted the profile since the checks above.
+        if (!profile) {
+          throw new NotFoundException('Sitter not found');
+        }
 
         const overlap = await tx.booking.findFirst({
           where: {

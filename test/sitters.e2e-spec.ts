@@ -160,6 +160,110 @@ describe('Sitters (e2e)', () => {
       .expect(200);
   });
 
+  it('rejects null for required fields and clears optional ones', async () => {
+    const sitter = await createUser(prisma);
+    const { service } = await createSitter(prisma, sitter.id);
+    const patch = (path: string, body: object) =>
+      request(app.getHttpServer()).patch(path).set(bearer(sitter)).send(body);
+
+    for (const field of ['timezone', 'givesMedication']) {
+      const response = await patch('/sitters/profile', {
+        [field]: null,
+      }).expect(400);
+      expectMessage(response.body, field);
+    }
+    await patch('/sitters/profile', {
+      description: null,
+      experienceYears: null,
+      city: null,
+    }).expect(200);
+
+    for (const field of ['type', 'petTypes', 'price']) {
+      const response = await patch(`/sitters/services/${service.id}`, {
+        [field]: null,
+      }).expect(400);
+      expectMessage(response.body, field);
+    }
+    await patch(`/sitters/services/${service.id}`, {
+      durationMin: null,
+      description: null,
+    }).expect(200);
+  });
+
+  it('requires at least one pet type on a service', async () => {
+    const sitter = await createUser(prisma);
+    const { service } = await createSitter(prisma, sitter.id);
+
+    const created = await request(app.getHttpServer())
+      .post('/sitters/services')
+      .set(bearer(sitter))
+      .send({ ...serviceBody, type: 'DAYCARE', petTypes: [] })
+      .expect(400);
+    expectMessage(created.body, 'petTypes');
+
+    await request(app.getHttpServer())
+      .patch(`/sitters/services/${service.id}`)
+      .set(bearer(sitter))
+      .send({ petTypes: [] })
+      .expect(400);
+  });
+
+  it('answers 404 for a missing service and for another sitter’s', async () => {
+    const sitter = await createUser(prisma);
+    const other = await createUser(prisma);
+    const { service } = await createSitter(prisma, sitter.id);
+    const get = (id: number, user: typeof sitter) =>
+      request(app.getHttpServer())
+        .get(`/sitters/services/${id}`)
+        .set(bearer(user));
+
+    await get(service.id, sitter).expect(200);
+    await get(service.id, other).expect(404);
+    await get(service.id + 1000, sitter).expect(404);
+  });
+
+  it('deletes a profile with its services once no booking is open', async () => {
+    const sitter = await createUser(prisma);
+    const owner = await createUser(prisma);
+    const pet = await createPet(prisma, owner.id);
+    const { profile, service } = await createSitter(prisma, sitter.id);
+    const { startTime, endTime } = futureRange();
+    const { id } = await prisma.booking.create({
+      data: {
+        ownerId: owner.id,
+        petId: pet.id,
+        sitterProfileId: profile.id,
+        sitterServiceId: service.id,
+        startTime: new Date(startTime),
+        endTime: new Date(endTime),
+      },
+    });
+    const remove = () =>
+      request(app.getHttpServer())
+        .delete('/sitters/profile')
+        .set(bearer(sitter));
+
+    for (const status of ['PENDING', 'ACCEPTED'] as const) {
+      await prisma.booking.update({ where: { id }, data: { status } });
+      const response = await remove().expect(409);
+      expectMessage(response.body, 'pending or accepted bookings');
+      expect(
+        await prisma.booking.findUniqueOrThrow({ where: { id } }),
+      ).toMatchObject({
+        sitterProfileId: profile.id,
+        sitterServiceId: service.id,
+      });
+    }
+
+    await prisma.booking.update({
+      where: { id },
+      data: { status: 'CANCELLED' },
+    });
+    await remove().expect(200);
+    expect(await prisma.sitterService.count()).toBe(0);
+    await remove().expect(404);
+  });
+
   describe('search', () => {
     async function search(
       user: { id: number; email: string },

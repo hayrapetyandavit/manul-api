@@ -1,6 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from 'generated/prisma/client';
-import { AvailabilityService } from 'src/availability/availability.service';
+import {
+  AvailabilityService,
+  blockingBookingStatuses,
+} from 'src/availability/availability.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ReviewsService } from 'src/reviews/reviews.service';
 import {
@@ -111,9 +118,37 @@ export class SittersService {
     });
   }
 
+  /**
+   * Refused while bookings are open: deleting the profile detaches them, so
+   * nobody could answer or complete them.
+   */
   async deleteProfile(userId: number) {
-    return this.prisma.sitterProfile.delete({
-      where: { userId },
+    return this.prisma.$transaction(async (tx) => {
+      // Booking requests lock the same row, so none can be added in between.
+      const [profile] = await tx.$queryRaw<{ id: number }[]>`
+        SELECT "id" FROM "sitter_profiles" WHERE "userId" = ${userId} FOR UPDATE
+      `;
+      if (!profile) {
+        throw new NotFoundException('Sitter profile not found');
+      }
+
+      const openBooking = await tx.booking.findFirst({
+        where: {
+          sitterProfileId: profile.id,
+          status: { in: blockingBookingStatuses },
+        },
+        select: { id: true },
+      });
+      if (openBooking) {
+        throw new ConflictException(
+          'A sitter profile with pending or accepted bookings cannot be deleted',
+        );
+      }
+
+      await tx.sitterService.deleteMany({
+        where: { sitterProfileId: profile.id },
+      });
+      return tx.sitterProfile.delete({ where: { id: profile.id } });
     });
   }
 

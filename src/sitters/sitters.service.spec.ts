@@ -1,3 +1,4 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from 'generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -15,6 +16,9 @@ describe('SittersService', () => {
   let service: SittersService;
   let prisma: {
     $queryRaw: jest.Mock;
+    $transaction: jest.Mock;
+    booking: { findFirst: jest.Mock };
+    sitterService: { deleteMany: jest.Mock };
     user: { findMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     sitterProfile: {
       findUniqueOrThrow: jest.Mock;
@@ -40,6 +44,9 @@ describe('SittersService', () => {
   beforeEach(async () => {
     prisma = {
       $queryRaw: jest.fn().mockResolvedValue([]),
+      $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+      booking: { findFirst: jest.fn() },
+      sitterService: { deleteMany: jest.fn() },
       user: { findMany: jest.fn(), findUniqueOrThrow: jest.fn() },
       sitterProfile: {
         findUniqueOrThrow: jest.fn(),
@@ -245,22 +252,41 @@ describe('SittersService', () => {
     });
   });
 
-  it("lets the caller delete their profile and blocks another user's", async () => {
-    prisma.sitterProfile.delete.mockResolvedValueOnce({ id: 10, userId });
+  it('deletes the services together with the profile', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ id: 10 }]);
+    prisma.booking.findFirst.mockResolvedValue(null);
+    prisma.sitterProfile.delete.mockResolvedValue({ id: 10, userId });
 
     await expect(service.deleteProfile(userId)).resolves.toMatchObject({
       id: 10,
     });
+    expect(prisma.booking.findFirst.mock.calls[0][0].where).toEqual({
+      sitterProfileId: 10,
+      status: { in: ['PENDING', 'ACCEPTED'] },
+    });
+    expect(prisma.sitterService.deleteMany).toHaveBeenCalledWith({
+      where: { sitterProfileId: 10 },
+    });
     expect(prisma.sitterProfile.delete).toHaveBeenCalledWith({
-      where: { userId },
+      where: { id: 10 },
     });
+  });
 
-    prisma.sitterProfile.delete.mockRejectedValueOnce(missingRecord());
-    await expect(service.deleteProfile(otherUserId)).rejects.toMatchObject({
-      code: 'P2025',
-    });
-    expect(prisma.sitterProfile.delete).toHaveBeenLastCalledWith({
-      where: { userId: otherUserId },
-    });
+  it('keeps a profile that has open bookings', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ id: 10 }]);
+    prisma.booking.findFirst.mockResolvedValue({ id: 5 });
+
+    await expect(service.deleteProfile(userId)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(prisma.sitterService.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.sitterProfile.delete).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the caller has no profile to delete', async () => {
+    await expect(service.deleteProfile(otherUserId)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.sitterProfile.delete).not.toHaveBeenCalled();
   });
 });

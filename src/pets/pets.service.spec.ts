@@ -20,7 +20,11 @@ describe('PetsService', () => {
 
   const ownerId = 1;
   const otherUserId = 2;
-  const createDto = { name: 'Rex', type: PetType.DOG } as CreatePetDto;
+  const createDto = {
+    name: 'Rex',
+    type: PetType.DOG,
+    birthDate: '2020-01-15',
+  } as CreatePetDto;
 
   function missingRecord() {
     return new Prisma.PrismaClientKnownRequestError('Record not found', {
@@ -55,7 +59,7 @@ describe('PetsService', () => {
     } as CreatePetDto);
 
     expect(prisma.pet.create).toHaveBeenCalledWith({
-      data: { ...createDto, ownerId },
+      data: { ...createDto, birthDate: new Date('2020-01-15'), ownerId },
       include: { photo: photoId },
     });
   });
@@ -94,6 +98,14 @@ describe('PetsService', () => {
       where: { id: 3, ownerId },
       data: { name: 'Rexy' },
       include: { photo: photoId },
+    });
+  });
+
+  it('converts a changed birth date', async () => {
+    await service.update(3, ownerId, { birthDate: '2021-02-03' });
+
+    expect(prisma.pet.update.mock.calls[0][0].data).toEqual({
+      birthDate: new Date('2021-02-03'),
     });
   });
 
